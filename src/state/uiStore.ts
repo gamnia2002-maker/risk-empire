@@ -2,7 +2,8 @@ import type { Floor } from '../data/office'
 import { create } from 'zustand'
 import type { Department } from '../engine/types'
 
-export type Panel = 'office' | 'staff' | 'clients' | 'departments' | 'events' | 'finance' | 'settings'
+export type Panel =
+  'office' | 'staff' | 'clients' | 'departments' | 'events' | 'executive' | 'finance' | 'settings'
 type UI = {
   activeFloor: Floor
   officeTab: 'equipment' | 'decor' | 'expand'
@@ -15,7 +16,8 @@ type UI = {
   welcome: boolean
   reducedMotion: boolean
   decision: string | null
-  toast: string
+  tour: number | null
+  toast: (() => string) | null
 }
 export const useUI = create<UI>(() => ({
   activeFloor: 1,
@@ -29,7 +31,8 @@ export const useUI = create<UI>(() => ({
   welcome: true,
   reducedMotion: false,
   decision: null,
-  toast: '',
+  tour: null,
+  toast: null,
 }))
 export function navigate(
   panel: Panel = 'office',
@@ -41,8 +44,8 @@ export function navigate(
   useUI.setState({ panel, officeTab, propId: null, selectedEmployeeId, selectedDepartment, equipment })
 }
 let timer: ReturnType<typeof setTimeout>
-export function notify(toast: string) {
+export function notify(toast: () => string) {
   clearTimeout(timer)
   useUI.setState({ toast })
-  timer = setTimeout(() => useUI.setState({ toast: '' }), 4000)
+  timer = setTimeout(() => useUI.setState({ toast: null }), 4000)
 }

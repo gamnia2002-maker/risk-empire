@@ -48,6 +48,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto('./')
   await page.getByLabel('公司名稱').fill('海岳保經')
   await page.getByText('開始經營').click()
+  await page.getByText('略過').click()
   await page.getByText('暫停').click()
   await expect(page.locator('canvas')).toBeVisible()
 })

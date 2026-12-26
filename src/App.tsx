@@ -1,3 +1,6 @@
+import { saveLabels } from './i18n/zh-TW'
+import { Language, Guide } from './ui/Guide'
+import type { Difficulty } from './engine/types'
 import { useEffect, useState, useRef, type ComponentRef } from 'react'
 import {
   X,
@@ -29,9 +32,9 @@ import { floors, decor } from './data/office'
 import { weeklyLight, type Daylight } from './renderer/daylight'
 import { EquipmentDetail } from './ui/Equipment'
 import { OfficeCanvas } from './renderer/OfficeCanvas'
-import { useGame, dispatch, run, start } from './state/gameStore'
+import { useGame, dispatch, run, start, startNewGame } from './state/gameStore'
 import { useUI, navigate } from './state/uiStore'
-import { date, money, titles } from './i18n/zh-TW'
+import { tr, copy, useLocale, company, date, money, titles } from './i18n'
 import { createInitialState } from './engine/simulation'
 import { monthlyExpenses } from './engine/economy/payroll'
 import { profitSince } from './engine/economy/ledger'
@@ -52,86 +55,119 @@ function Crest() {
 function Welcome() {
   const { game: s, revision, status } = useGame()
   const [fresh, reset] = useState(useUI.getState().newCompany)
-  const [name, rename] = useState('風險帝國')
+  const [name, rename] = useState<string>()
+  const [difficulty, choose] = useState<Difficulty>('standard')
+  const modeName = (mode: Difficulty) =>
+    mode === 'standard' ? copy('標準', 'Standard') : copy('挑戰', 'Challenge')
   const resume = !!revision && !fresh
-  const preview = fresh ? createInitialState(1) : s
+  const preview = resume ? s : createInitialState(1, { difficulty })
   return (
     <section role="dialog" aria-modal="true" aria-labelledby="title" className="welcome">
       <div className="identity">
+        <Language />
         <Crest />
-        <h1 id="title">風險帝國</h1>
+        <h1 id="title">{tr('風險帝國')}</h1>
       </div>
-      <div className="eyebrow">保險經紀公司經營模擬</div>
+      <div className="eyebrow">{tr('保險經紀公司經營模擬')}</div>
       <div className="divider">
         <i />
       </div>
-      {status === '讀取失敗' ? (
+      {status === 'loadFailed' ? (
         <>
-          <p>無法開啟存檔。請關閉其他遊戲分頁，確認瀏覽器允許儲存資料後再試。</p>
-          <button onClick={() => location.reload()}>重新載入</button>
+          <p>{tr('無法開啟存檔。請關閉其他遊戲分頁，確認瀏覽器允許儲存資料後再試。')}</p>
+          <button onClick={() => location.reload()}>{tr('重新載入')}</button>
         </>
-      ) : status === '讀取中' ? (
-        <p>正在讀取存檔…</p>
+      ) : status === 'loading' ? (
+        <p>{tr('正在讀取存檔…')}</p>
       ) : (
         <form
           onSubmit={(ev) => {
             ev.preventDefault()
             if (resume) start()
-            else if (!revision || confirm('成立新公司會取代目前的存檔，確定繼續嗎？')) start(name)
+            else if (!revision || confirm(tr('成立新公司會取代目前的存檔，確定繼續嗎？')))
+              startNewGame({ companyName: name ?? tr('風險帝國'), difficulty })
           }}
         >
           {resume ? (
             <>
-              <small>{date(s.gameDay)}</small>
-              <h2>{s.company.name}</h2>
+              <small>
+                {date(s.gameDay)} · {modeName(s.company.difficulty)}
+              </small>
+              <h2>{company(s.company.name)}</h2>
             </>
           ) : (
             <label>
-              公司名稱
+              {tr('公司名稱')}
               <input
-                value={name}
+                value={name ?? tr('風險帝國')}
                 maxLength={24}
                 onChange={(e) => rename(e.target.value.replace(/\u2014/g, ''))}
               />
             </label>
           )}
+          {!resume && (
+            <div className="difficulty" role="group" aria-label={copy('難度', 'Difficulty')}>
+              {(['standard', 'challenge'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  aria-pressed={mode === difficulty}
+                  onClick={() => choose(mode)}
+                >
+                  {modeName(mode)}
+                </button>
+              ))}
+              <small>
+                {difficulty === 'standard'
+                  ? copy('完整創業資金，適合初次經營。', 'Full starting capital and regular deal odds.')
+                  : copy(
+                      '創業資金較少，成交率降低 2 個百分點。',
+                      'Less capital and a 2-point drop in closing odds.',
+                    )}
+              </small>
+            </div>
+          )}
           <dl>
             <div>
               <dt>
                 <Landmark />
-                {resume ? '持有現金' : '創業資金'}
+                {resume ? tr('持有現金') : tr('創業資金')}
               </dt>
               <dd>{money(preview.company.cash)}</dd>
             </div>
             <div>
               <dt>
                 <ChartNoAxesCombined />
-                每月固定支出
+                {tr('每月固定支出')}
               </dt>
               <dd>{money(monthlyExpenses(preview))}</dd>
             </div>
             <div>
               <dt>
                 <UsersRound />
-                團隊成員
+                {tr('團隊成員')}
               </dt>
-              <dd>{preview.employees.length} 人</dd>
+              <dd>
+                {preview.employees.length} {tr('人')}
+              </dd>
             </div>
             <div>
               <dt>
                 <BriefcaseBusiness />
-                往來客戶
+                {tr('往來客戶')}
               </dt>
-              <dd>{preview.clients.filter((c) => c.status === 'active').length} 家</dd>
+              <dd>
+                {preview.clients.filter((c) => c.status === 'active').length} {tr('家')}
+              </dd>
             </div>
           </dl>
           <button className="primary launch">
-            {resume ? '繼續經營' : '開始經營'}
+            {resume ? tr('繼續經營') : tr('開始經營')}
             <ArrowRight size={20} />
           </button>
           {!!revision && (
             <button className="quiet" type="button" onClick={() => reset(!fresh)}>
-              {resume ? '成立新公司' : '返回原有存檔'}
+              {resume ? tr('成立新公司') : tr('返回原有存檔')}
             </button>
           )}
         </form>
@@ -139,15 +175,17 @@ function Welcome() {
     </section>
   )
 }
-const nav = [
-  ['office', '總部', Building2],
-  ['staff', '人才', UsersRound],
-  ['clients', '客戶', BriefcaseBusiness],
-  ['departments', '部門', Network],
-  ['events', '事件', ScrollText],
-  ['finance', '財務', ChartNoAxesCombined],
-  ['settings', '設定', Settings2],
-] as const
+const nav = () =>
+  [
+    ['office', tr('總部'), Building2],
+    ['staff', tr('人才'), UsersRound],
+    ['clients', tr('客戶'), BriefcaseBusiness],
+    ['departments', tr('部門'), Network],
+    ['events', tr('事件'), ScrollText],
+    ['finance', tr('財務'), ChartNoAxesCombined],
+    ['executive', copy('成就', 'Exec'), Award],
+    ['settings', tr('設定'), Settings2],
+  ] as const
 function Shell() {
   const { game: s, status } = useGame()
   const { panel, activeFloor } = useUI()
@@ -159,15 +197,15 @@ function Shell() {
       <header className="hud">
         <div className="brand">
           <Crest />
-          <strong>{s.company.name}</strong>
+          <strong>{company(s.company.name)}</strong>
         </div>
         <button
           className="level"
           onClick={() => navigate('finance')}
-          aria-label={'公司等級 Lv.' + level.level + ' ' + level.name}
+          aria-label={tr('公司等級 Lv.') + level.level + ' ' + tr(level.name)}
         >
           Lv.{level.level}
-          <span>{level.name}</span>
+          <span>{tr(level.name)}</span>
         </button>
         <div className="date">
           <CalendarDays />
@@ -175,11 +213,11 @@ function Shell() {
         </div>
         <div className="metrics">
           <div>
-            <small>現金</small>
+            <small>{tr('現金')}</small>
             {money(s.company.cash)}
           </div>
           <div>
-            <small>本月損益</small>
+            <small>{tr('本月損益')}</small>
             <span className={net < 0 ? 'loss' : 'gain'}>
               {net > 0 ? '+' : ''}
               {net.toLocaleString('zh-TW')}
@@ -188,14 +226,14 @@ function Shell() {
           <div>
             <small>
               <Award />
-              聲譽
+              {tr('聲譽')}
             </small>
             {s.company.reputation}
           </div>
           <div>
             <small>
               <UsersRound />
-              人力
+              {tr('人力')}
             </small>
             {s.employees.length} / {s.office.headcountCap}
           </div>
@@ -211,20 +249,21 @@ function Shell() {
               {!speed ? (
                 <>
                   <Pause />
-                  暫停
+                  {tr('暫停')}
                 </>
               ) : (
                 <>
                   {speed === 1 ? <Play /> : <FastForward />}
-                  {speed} 倍
+                  {speed} {tr('倍')}
                 </>
               )}
             </button>
           ))}
         </div>
+        <Language />
         <button
           className="bell"
-          aria-label={'待決事件 ' + pending.length}
+          aria-label={tr('待決事件') + ' ' + pending.length}
           onClick={() =>
             pending[0] ? useUI.setState({ decision: pending[0].eventInstanceId }) : navigate('events')
           }
@@ -234,10 +273,10 @@ function Shell() {
         </button>
       </header>
       <nav>
-        {nav.map(([key, label, Icon]) => (
+        {nav().map(([key, label, Icon]) => (
           <button
             key={key}
-            aria-label={titles[key]}
+            aria-label={tr(titles[key])}
             aria-current={panel === key ? 'page' : undefined}
             onClick={() => navigate(panel === key ? 'office' : key)}
           >
@@ -246,14 +285,14 @@ function Shell() {
           </button>
         ))}
       </nav>
-      <div className="floors" role="group" aria-label="切換樓層">
+      <div className="floors" role="group" aria-label={tr('切換樓層')}>
         {([1, 2, 3, 4] as const).map((floor) => {
           const open = s.office.unlockedFloors.includes(floor)
           return (
             <button
               key={floor}
               aria-pressed={activeFloor === floor}
-              aria-label={floor + 'F ' + floors[floor].name + (open ? '' : ' 尚未開放')}
+              aria-label={floor + 'F ' + tr(floors[floor].name) + (open ? '' : ' ' + tr('尚未開放'))}
               onClick={() => {
                 if (!open) return navigate('departments', null, null, true, 'expand')
                 navigate()
@@ -261,29 +300,29 @@ function Shell() {
               }}
             >
               {floor}F{!open && <LockKeyhole />}
-              {activeFloor === floor && <span>{floors[floor].name}</span>}
+              {activeFloor === floor && <span>{tr(floors[floor].name)}</span>}
             </button>
           )
         })}
       </div>
       <button className="furnish" onClick={() => navigate('departments', null, null, true)}>
         <Armchair />
-        設備與擴建
+        {tr('設備與擴建')}
       </button>
       <footer>
         <span>
           <MousePointer2 />
-          點選同仁、部門或設備查看詳情
+          {tr('點選同仁、部門或設備查看詳情')}
         </span>
-        <span>{status}</span>
+        <span>{tr(saveLabels[status])}</span>
       </footer>
-      {(s.company.status !== 'operating' || status === '讀取失敗') && (
+      {(s.company.status !== 'operating' || status === 'loadFailed') && (
         <div className="warning">
-          {status === '讀取失敗'
-            ? '存檔連線中斷，請重新載入'
+          {status === 'loadFailed'
+            ? tr('存檔連線中斷，請重新載入')
             : s.company.status === 'crisis'
-              ? '現金不足，請留意資金周轉'
-              : '公司已破產，請至設定重新開始'}
+              ? tr('現金不足，請留意資金周轉')
+              : tr('公司已破產，請至設定重新開始')}
         </div>
       )}
       <Panel />
@@ -291,9 +330,11 @@ function Shell() {
   )
 }
 const times = ['auto', 'morning', 'afternoon', 'night'] as const
-const lightNames = { morning: '清晨', afternoon: '午後', night: '夜間' }
+const lightNames = () => ({ morning: tr('清晨'), afternoon: tr('午後'), night: tr('夜間') })
 
 export default function App() {
+  useLocale()
+
   const office = useRef<ComponentRef<typeof OfficeCanvas>>(null)
   const [time, setTime] = useState<(typeof times)[number]>(() => {
     const initial = new URLSearchParams(location.search).get('timeOfDay')
@@ -301,6 +342,7 @@ export default function App() {
   })
   const {
     activeFloor,
+    tour,
     propId,
     welcome,
     toast,
@@ -316,6 +358,14 @@ export default function App() {
   const prop = game.equipment.find((i) => i.id === propId)
   const furniture = game.office.decor.find((d) => d.floor === activeFloor && d.decorId === propId)
   const event = game.events.pending.find((e) => e.eventInstanceId === decision)
+  const guiding =
+    tour !== null &&
+    !welcome &&
+    !event &&
+    panel === 'office' &&
+    !selectedEmployeeId &&
+    !selectedDepartment &&
+    !propId
   useEffect(run, [])
   useEffect(() => {
     function key(e: KeyboardEvent) {
@@ -355,28 +405,28 @@ export default function App() {
               onClick={() => setTime(times[(times.indexOf(time) + 1) % times.length]!)}
             >
               <Light size={18} />
-              {time === 'auto' && '自動 · '}
-              {lightNames[mode]}
+              {time === 'auto' && tr('自動 ·') + ' '}
+              {lightNames()[mode]}
             </button>
             <button
               className="recenter"
-              aria-label="一鍵置中"
-              title="一鍵置中"
+              aria-label={tr('一鍵置中')}
+              title={tr('一鍵置中')}
               onClick={() => office.current?.recenter()}
             >
               <LocateFixed size={21} />
             </button>
             {furniture && (
-              <section className="prop-detail" aria-label="家具詳情">
+              <section className="prop-detail" aria-label={tr('家具詳情')}>
                 <div className="row">
                   <strong>
-                    {activeFloor}F · {decor[furniture.decorId].name}
+                    {activeFloor}F · {tr(decor[furniture.decorId].name)}
                   </strong>
-                  <button aria-label="關閉家具詳情" onClick={() => useUI.setState({ propId: null })}>
+                  <button aria-label={tr('關閉家具詳情')} onClick={() => useUI.setState({ propId: null })}>
                     <X size={18} />
                   </button>
                 </div>
-                <p>純外觀／不影響數值</p>
+                <p>{tr('純外觀／不影響數值')}</p>
               </section>
             )}
             {prop && (
@@ -389,17 +439,18 @@ export default function App() {
         <>
           <div className="caption">
             <Building2 />
-            一樓　營運總部
+            {tr('一樓 營運總部')}
           </div>
           <Welcome />
         </>
       ) : (
         <Shell />
       )}
+      {guiding && <Guide step={tour} />}
       {event && !welcome && <Decision key={event.eventInstanceId} event={event} game={game} />}
-      {toast && !event && (
+      {toast && !event && !guiding && (
         <div className="toast" role="status">
-          {toast}
+          {toast()}
         </div>
       )}
     </main>

@@ -1,3 +1,5 @@
+import { tr, locale, loadLocale, useLocale } from '../i18n'
+import { errors, messages } from '../i18n/zh-TW'
 import type { Floor, DecorId } from '../data/office'
 import type { BonusPolicy } from '../data/career'
 import { create } from 'zustand'
@@ -22,14 +24,14 @@ type Store = {
   game: GameState
   saveId: string
   revision: number
-  status: '讀取中' | '尚未存檔' | '儲存中' | '已儲存' | '儲存失敗' | '讀取失敗'
+  status: 'loading' | 'unsaved' | 'saving' | 'saved' | 'saveFailed' | 'loadFailed'
   busy: boolean
 }
 export const useGame = create<Store>(() => ({
   game: createInitialState(1),
   saveId: 'main',
   revision: 0,
-  status: '讀取中',
+  status: 'loading',
   busy: false,
 }))
 const { getState: get, setState: set } = useGame
@@ -43,13 +45,15 @@ function uniqueId() {
   )
 }
 function lost() {
-  set({ status: '讀取失敗' })
-  notify('存檔連線中斷，請關閉其他遊戲分頁後重新載入。')
+  set({ status: 'loadFailed' })
+  notify(() => tr(messages.connectionLost))
 }
 function loaded(payload: SavePayload) {
   const { revision, gameVersion, schemaVersion, saveId, ...game } = payload
   clock.reset()
-  set({ game, revision, status: '已儲存' })
+  loadLocale(game.settings.locale)
+  game.settings.locale = locale()
+  set({ game, revision, status: 'saved' })
   useUI.setState({ reducedMotion: game.settings.reducedMotion })
 }
 export async function initialize() {
@@ -59,25 +63,28 @@ export async function initialize() {
     manager = createSaveManager(get().saveId, undefined, { onLost: lost, ownerId: uniqueId() })
     const payload = await manager.loadPayload()
     if (payload) loaded(payload)
-    else set({ status: '尚未存檔' })
+    else {
+      loadLocale()
+      set({ status: 'unsaved' })
+    }
   } catch {
-    set({ status: '讀取失敗' })
+    set({ status: 'loadFailed' })
   }
 }
 function blocked() {
-  return get().busy || get().status === '讀取失敗' || get().status === '讀取中'
+  return get().busy || get().status === 'loadFailed' || get().status === 'loading'
 }
 export async function save(manual = false) {
   if (blocked() || useUI.getState().welcome) return
-  set({ status: '儲存中' })
+  set({ status: 'saving' })
   try {
     const { revision } = await manager.save(get().game)
-    set({ revision, status: '已儲存' })
-    if (manual) notify('進度已儲存')
+    set({ revision, status: 'saved' })
+    if (manual) notify(() => tr(messages.saved))
     return true
   } catch {
-    if (get().status !== '讀取失敗') set({ status: '儲存失敗' })
-    notify('無法儲存進度，請檢查瀏覽器儲存空間。')
+    if (get().status !== 'loadFailed') set({ status: 'saveFailed' })
+    notify(() => tr(messages.saveFailed))
     return false
   }
 }
@@ -87,11 +94,11 @@ export async function download() {
     const url = URL.createObjectURL(new Blob([await manager.exportJson()], { type: 'application/json' }))
     const a = document.createElement('a')
     a.href = url
-    a.download = '風險帝國-' + get().revision + '.json'
+    a.download = tr(messages.filePrefix) + get().revision + '.json'
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 30000)
   } catch {
-    notify('無法匯出存檔，請稍後再試。')
+    notify(() => tr(messages.exportFailed))
   }
 }
 export async function restore(file: File) {
@@ -100,16 +107,16 @@ export async function restore(file: File) {
   try {
     const json = await file.text()
     validateSave(JSON.parse(json))
-    if (!confirm('匯入後將取代目前進度，確定繼續嗎？')) return
+    if (!confirm(tr(messages.replaceSave))) return
     try {
       loaded(await manager.importJson(json))
       enter()
-      notify('已匯入存檔')
+      notify(() => tr(messages.imported))
     } catch {
-      notify('無法寫入存檔，請檢查儲存空間。')
+      notify(() => tr(messages.writeFailed))
     }
   } catch {
-    notify('存檔格式錯誤或版本不相容，請選擇有效的遊戲存檔。')
+    notify(() => tr(messages.invalidSave))
   } finally {
     set({ busy: false })
   }
@@ -123,13 +130,35 @@ function showDecision(game: GameState, previous?: GameState) {
     pending.find((e) => !previous?.events.pending.some((p) => p.eventInstanceId === e.eventInstanceId))
   useUI.setState({ decision: next?.eventInstanceId ?? null })
 }
+function hasSeenTour() {
+  try {
+    return localStorage.getItem('tourSeen') === '1'
+  } catch {
+    return false
+  }
+}
+export function finishTour() {
+  try {
+    localStorage.setItem('tourSeen', '1')
+  } catch {
+    /* Session only */
+  }
+  useUI.setState({ tour: null })
+}
+useLocale.subscribe(({ locale }) => {
+  const game = get().game
+  set({ game: { ...game, settings: { ...game.settings, locale } } })
+  if (!useUI.getState().welcome) void save()
+})
 function enter() {
+  useUI.setState({ tour: null })
   navigate()
   useUI.setState({ welcome: false, activeFloor: 1, reducedMotion: get().game.settings.reducedMotion })
   showDecision(get().game)
 }
 function commit(game: GameState) {
   const previous = get().game
+  game.settings.locale = locale()
   set({ game })
   useUI.setState({ reducedMotion: game.settings.reducedMotion })
   showDecision(game, previous)
@@ -159,19 +188,6 @@ export const brokerage = {
   setRiNegotiation: (clientId: string, stance: RiStance) =>
     dispatch({ type: 'setRiNegotiation', clientId, stance }),
 }
-const errors: Record<string, string> = {
-  樓層已滿: '這一層已滿，請選擇其他樓層。',
-  'Invalid specialty': '請選擇部門內的專業分支。',
-  'Invalid task force': '請選擇至少兩個部門，每個部門限一人，或清空小組。',
-  'Invalid renewal': '請確認客戶有有效保單及續保策略。',
-  'Invalid stance': '請確認臨分協商方式。',
-  'Unavailable client': '找不到客戶或客戶已流失。',
-  'Insufficient cash': '現金不足。',
-  'Cannot expand': '尚未符合擴建條件。',
-  'Reassign workstation first': '請先將工作站轉交其他同仁。',
-  'Pending employee decision': '請先處理這位同仁的待決事件。',
-  'Candidate or seat unavailable': '人選已更新或座位已滿。',
-}
 export function dispatch(command: Command) {
   if (blocked()) return false
   try {
@@ -179,7 +195,7 @@ export function dispatch(command: Command) {
     commit(game)
     return true
   } catch (error) {
-    notify(errors[String((error as Error).message)] ?? '目前無法執行，請確認條件後再試。')
+    notify(() => tr(errors[String((error as Error).message)] ?? '') || tr(messages.commandFailed))
     return false
   }
 }
@@ -188,13 +204,24 @@ export function start(companyName?: string) {
   if (!blocked()) enter()
 }
 
-export function startNewGame({ companyName = '風險帝國', difficulty = 'standard' }: GameOptions = {}) {
+export function startNewGame({
+  companyName = tr(messages.defaultCompany),
+  difficulty = 'standard',
+}: GameOptions = {}) {
   if (blocked()) return
-  if (!companyName.trim()) return notify('請輸入公司名稱')
-  if (!dispatch({ type: 'startNewGame', seed: crypto.getRandomValues(new Uint32Array(1))[0]!,
-    companyName: companyName.trim(), difficulty })) return
+  if (!companyName.trim()) return notify(() => tr(messages.enterName))
+  if (
+    !dispatch({
+      type: 'startNewGame',
+      seed: crypto.getRandomValues(new Uint32Array(1))[0]!,
+      companyName: companyName.trim(),
+      difficulty,
+    })
+  )
+    return
   clock.reset()
   enter()
+  if (!hasSeenTour()) useUI.setState({ tour: 0 })
   void save()
 }
 export function run() {
@@ -209,6 +236,7 @@ export function run() {
     if (
       blocked() ||
       ui.welcome ||
+      ui.tour !== null ||
       ui.decision ||
       document.hidden ||
       game.company.status === 'bankrupt' ||

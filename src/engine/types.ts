@@ -232,6 +232,7 @@ export interface UnlockState {
 export type Difficulty = 'standard' | 'challenge'
 export type GameOptions = { companyName?: string; difficulty?: Difficulty }
 export interface AnnualReviewSnapshot {
+  reputation?: number
   year: number
   revenue: Money
   expenses: Money
@@ -299,7 +300,7 @@ export interface GameState {
   }
   progression: UnlockState
   processedCommandIds: string[]
-  settings: { reducedMotion: boolean; locale: 'zh-TW' }
+  settings: { reducedMotion: boolean; locale: 'zh-TW' | 'en' }
 }
 
 export const SAVE_SCHEMA_VERSION = 4

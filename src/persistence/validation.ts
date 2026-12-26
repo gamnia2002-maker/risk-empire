@@ -78,13 +78,13 @@ const decidedDay: Rule = x => x === undefined || nat(x)
 const schema = shape({
   reviewLedgerStart: nat, taskForceWins: nat, zeroBacklogStreakDays: nat,
   achievements: list(shape({ id: one(...Object.keys(achievements)), unlockedDay: pos, unlockedMonth: pos })),
-  annualReviews: list(shape({ year: pos, revenue: money, expenses: money, netProfit: money,
+  annualReviews: list(shape({ year: pos, reputation: x => x === undefined || score(x), revenue: money, expenses: money, netProfit: money,
     renewalRate: between(0,1), conversionRate: between(0,1), headcount: nat, companyLevel: between(1,5,true),
     activeClients: nat, cashEnd: money, departmentKpis: shape(Object.fromEntries(
       departments.map(d => [d, shape({ headcount: nat, completedTasks: nat })]))) })),
   schemaVersion: one(SCHEMA_VERSION), gameVersion: text, saveId: text, revision: nat, initialSeed: uint, rngState: uint,
   gameDay: nat, nextSequence: pos, speed: one(0,1,3), resumeSpeed: one(1,3), processedCommandIds: ids,
-  settings: shape({ reducedMotion: bool, locale: one('zh-TW') }),
+  settings: shape({ reducedMotion: bool, locale: one('zh-TW','en') }),
   company: shape({ difficulty: one('standard','challenge'), name: text, cash: between(-max,max,true), liabilities: nat, reputation: score,
     marketRelationship: score, culture: score, operationalRisk: score, marketMultiplier: between(b.market.min,b.market.max),
     crisisSinceDay: nullable(nat), status: one('operating','crisis','bankrupt') }),

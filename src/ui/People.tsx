@@ -6,12 +6,12 @@ import { Crown, ChevronRight } from 'lucide-react'
 import { balance } from '../data/balance'
 import { rate } from '../engine/economy/ledger'
 import type { Candidate, Department, Employee, GameState, Priority } from '../engine/types'
-import { attributes, departments, departmentIds, money, person, tasks, traits } from '../i18n/zh-TW'
+import { tr, attributes, departments, departmentIds, money, person, tasks, traits } from '../i18n'
 import { specialties, specialtyLabels, type Specialty } from '../data/specialties'
 import { brokerage, dispatch } from '../state/gameStore'
 import { navigate, notify, useUI } from '../state/uiStore'
 
-const trait = (e: Candidate) => (e.trait ? traits[e.trait].name : '無特殊特質')
+const trait = (e: Candidate) => (e.trait ? tr(traits[e.trait].name) : tr('無特殊特質'))
 function Abilities({ employee: e }: { employee: Candidate }) {
   return (
     <div className="abilities">
@@ -19,7 +19,7 @@ function Abilities({ employee: e }: { employee: Candidate }) {
         const value = e.attributes[id as keyof typeof attributes]
         return (
           <div key={id}>
-            {label}
+            {tr(label)}
             <b>{value}</b>
             <meter min="0" max="100" value={value} />
           </div>
@@ -30,10 +30,14 @@ function Abilities({ employee: e }: { employee: Candidate }) {
 }
 function DepartmentSelect({ value, onChange }: { value: Department; onChange: (d: Department) => void }) {
   return (
-    <select aria-label="所屬部門" value={value} onChange={(e) => onChange(e.target.value as Department)}>
+    <select
+      aria-label={tr('所屬部門')}
+      value={value}
+      onChange={(e) => onChange(e.target.value as Department)}
+    >
       {departmentIds.map((d) => (
         <option key={d} value={d}>
-          {departments[d]}
+          {tr(departments[d])}
         </option>
       ))}
     </select>
@@ -49,10 +53,10 @@ function Recruit({ candidate: c, full }: { candidate: Candidate; full: boolean }
         <span>{trait(c)}</span>
       </div>
       <p>
-        月薪 {money(c.salary)} ・ 招募費 {money(cost)}
+        {tr('月薪')} {money(c.salary)} {tr('・ 招募費')} {money(cost)}
       </p>
       <details>
-        <summary>專業能力</summary>
+        <summary>{tr('專業能力')}</summary>
         <Abilities employee={c} />
       </details>
       <div className="row">
@@ -62,10 +66,10 @@ function Recruit({ candidate: c, full }: { candidate: Candidate; full: boolean }
           disabled={full}
           onClick={() =>
             dispatch({ type: 'hireEmployee', department, candidateId: c.id }) &&
-            notify(person(c) + ' 已加入' + departments[department])
+            notify(() => person(c) + ' ' + tr('已加入') + tr(departments[department]))
           }
         >
-          {full ? '座位已滿' : '聘用'}
+          {full ? tr('座位已滿') : tr('聘用')}
         </button>
       </div>
     </article>
@@ -74,15 +78,15 @@ function Recruit({ candidate: c, full }: { candidate: Candidate; full: boolean }
 function Focus({ employee: e }: { employee: Employee }) {
   return (
     <small className="focus">
-      {specialtyLabels[e.specialty]} · 熟練度 {Math.round(e.specialtyProficiency * 100)}%
+      {tr(specialtyLabels[e.specialty])} {tr('· 熟練度')} {Math.round(e.specialtyProficiency * 100)}%
     </small>
   )
 }
 function Rank({ employee: e }: { employee: Employee }) {
   return (
     <span className="rank">
-      {e.isDepartmentHead && <Crown size={16} aria-label="現任部門主管" />}
-      {ranks[rankIndex(e)]!.name}
+      {e.isDepartmentHead && <Crown size={16} aria-label={tr('現任部門主管')} />}
+      {tr(ranks[rankIndex(e)]!.name)}
     </span>
   )
 }
@@ -99,9 +103,9 @@ function Career({ game, employee: e }: { game: GameState; employee: Employee }) 
         {next && e.experience >= next.experience && (
           <button
             className="primary"
-            onClick={() => brokerage.promoteEmployee(e.id) && notify('已升遷為' + next.name)}
+            onClick={() => brokerage.promoteEmployee(e.id) && notify(() => tr('已升遷為') + tr(next.name))}
           >
-            升遷
+            {tr('升遷')}
           </button>
         )}
         {!next && !e.isDepartmentHead && (
@@ -109,36 +113,42 @@ function Career({ game, employee: e }: { game: GameState; employee: Employee }) 
             className="primary"
             onClick={() =>
               brokerage.assignDepartmentHead(e.id, e.department) &&
-              notify('已任命' + person(e) + '為部門主管')
+              notify(() => tr('已任命') + person(e) + tr('為部門主管'))
             }
           >
-            任命部門主管
+            {tr('任命部門主管')}
           </button>
         )}
-        {e.isDepartmentHead && <small>現任{departments[e.department]}主管</small>}
+        {e.isDepartmentHead && (
+          <small>
+            {tr('現任')}
+            {tr(departments[e.department])}
+            {tr('主管')}
+          </small>
+        )}
       </div>
       <div className="row">
-        經驗值 {e.experience}
+        {tr('經驗值')} {e.experience}
         {next && ' / ' + next.experience}
-        <small>{next ? '下一職級 · ' + next.name : '最高職級'}</small>
+        <small>{next ? tr('下一職級 ·') + ' ' + tr(next.name) : tr('最高職級')}</small>
       </div>
       <progress
-        aria-label="升遷進度"
+        aria-label={tr('升遷進度')}
         value={e.experience}
         max={next?.experience ?? ranks.at(-1)!.experience}
       />
       {!!partners.length && (
         <p>
-          師徒帶教 · {rankIndex(e) >= 2 ? '指導' : '導師'}{' '}
+          {tr('師徒帶教 ·')} {rankIndex(e) >= 2 ? tr('指導') : tr('導師')}{' '}
           {game.employees
             .filter((p) => partners.includes(p.id))
             .map((p) => person(p))
-            .join('、')}
+            .join(tr('、'))}
         </p>
       )}
       {game.office.unlockedFloors.length > 1 && (
         <label className="row">
-          工作樓層
+          {tr('工作樓層')}
           <select
             value={e.floorId}
             onChange={(event) => {
@@ -170,12 +180,15 @@ function Member({ employee: e }: { employee: Employee }) {
       <span>
         <strong>{person(e)}</strong> <Rank employee={e} />
         <small>
-          {departments[e.department]} ・ {trait(e)}
+          {tr(departments[e.department])} ・ {trait(e)}
         </small>
         <Focus employee={e} />
       </span>
       <span>
-        {e.floorId}F<small>士氣 {Math.round(e.morale)}</small>
+        {e.floorId}F
+        <small>
+          {tr('士氣')} {Math.round(e.morale)}
+        </small>
       </span>
       <ChevronRight size={16} />
     </button>
@@ -184,12 +197,16 @@ function Member({ employee: e }: { employee: Employee }) {
 export function Staff({ game: s }: { game: GameState }) {
   return (
     <>
-      <h3>在職團隊 · {s.employees.length}</h3>
+      <h3>
+        {tr('在職團隊 ·')} {s.employees.length}
+      </h3>
       {s.employees.map((e) => (
         <Member employee={e} key={e.id} />
       ))}
-      <h3>本月人選 · {s.candidates.length}</h3>
-      {!s.candidates.length && <p>下個月將有新的人選。</p>}
+      <h3>
+        {tr('本月人選 ·')} {s.candidates.length}
+      </h3>
+      {!s.candidates.length && <p>{tr('下個月將有新的人選。')}</p>}
       {s.candidates.map((c) => (
         <Recruit key={c.id} candidate={c} full={s.employees.length >= s.office.headcountCap} />
       ))}
@@ -202,42 +219,47 @@ export function Inspector({ game: s, employee: e }: { game: GameState; employee:
     <>
       <div className="row">
         {trait(e)}
-        <span>月薪 {money(e.salary)}</span>
+        <span>
+          {tr('月薪')} {money(e.salary)}
+        </span>
       </div>
       <Career game={s} employee={e} />
-      <h3>專業分組</h3>
+      <h3>{tr('專業分組')}</h3>
       <Focus employee={e} />
       <label className="row">
-        專業小組
+        {tr('專業小組')}
         <select
           value={e.specialty}
           onChange={(event) =>
-            brokerage.assignSpecialty(e.id, event.target.value as Specialty) && notify('已調整專業小組')
+            brokerage.assignSpecialty(e.id, event.target.value as Specialty) &&
+            notify(() => tr('已調整專業小組'))
           }
         >
           {specialties[e.department].map((id) => (
             <option key={id} value={id}>
-              {specialtyLabels[id]}
+              {tr(specialtyLabels[id])}
             </option>
           ))}
         </select>
       </label>
-      <p>改派其他小組後，熟練度會重設為 80%。</p>
-      <h3>工作狀態</h3>
+      <p>{tr('改派其他小組後，熟練度會重設為 80%。')}</p>
+      <h3>{tr('工作狀態')}</h3>
       <div className="row">
-        士氣 {Math.round(e.morale)}
-        <span>疲勞 {Math.round(e.fatigue)}</span>
+        {tr('士氣')} {Math.round(e.morale)}
+        <span>
+          {tr('疲勞')} {Math.round(e.fatigue)}
+        </span>
       </div>
-      <p>{work.length ? work.map((t) => tasks[t.type]).join('、') : '目前沒有指派的工作'}</p>
-      <h3>專業能力</h3>
+      <p>{work.length ? work.map((t) => tr(tasks[t.type])).join(tr('、')) : tr('目前沒有指派的工作')}</p>
+      <h3>{tr('專業能力')}</h3>
       <Abilities employee={e} />
       <div className="row">
-        調整部門
+        {tr('調整部門')}
         <DepartmentSelect
           value={e.department}
           onChange={(department) =>
             dispatch({ type: 'assignEmployeeDepartment', employeeId: e.id, department }) &&
-            notify('已調任' + departments[department])
+            notify(() => tr('已調任') + tr(departments[department]))
           }
         />
       </div>
@@ -245,13 +267,13 @@ export function Inspector({ game: s, employee: e }: { game: GameState; employee:
         className="danger"
         onClick={() => {
           if (
-            confirm('確定要解聘' + person(e) + '嗎？') &&
+            confirm(tr('確定要解聘') + person(e) + tr('嗎？')) &&
             dispatch({ type: 'fireEmployee', employeeId: e.id })
           )
             navigate()
         }}
       >
-        解聘同仁
+        {tr('解聘同仁')}
       </button>
     </>
   )
@@ -271,18 +293,19 @@ export function Workload({
     <article>
       {!detail && (
         <button className="link" onClick={() => navigate('office', null, d)}>
-          {departments[d]} · {team.length} 人<ChevronRight size={18} />
+          {tr(departments[d])} · {team.length} {tr('人')}
+          <ChevronRight size={18} />
         </button>
       )}
       <p>
-        進行中 {work.filter((t) => t.status === 'inProgress').length} 件 ・ 積案{' '}
-        {work.filter((t) => t.status !== 'inProgress').length} 件 ・ 逾期{' '}
-        {work.filter((t) => t.dueDay < s.gameDay).length} 件
+        {tr('進行中')} {work.filter((t) => t.status === 'inProgress').length} {tr('件 ・ 積案')}{' '}
+        {work.filter((t) => t.status !== 'inProgress').length} {tr('件 ・ 逾期')}{' '}
+        {work.filter((t) => t.dueDay < s.gameDay).length} {tr('件')}
       </p>
       <div className="row">
-        剩餘工作量 {Math.ceil(work.reduce((n, t) => n + t.requiredWU - t.completedWU, 0))}
+        {tr('剩餘工作量')} {Math.ceil(work.reduce((n, t) => n + t.requiredWU - t.completedWU, 0))}
         <select
-          aria-label={departments[d] + '優先順序'}
+          aria-label={tr(departments[d]) + tr('優先順序')}
           value={s.departmentPriorities[d]}
           onChange={(e) =>
             dispatch({
@@ -292,27 +315,34 @@ export function Workload({
             })
           }
         >
-          {['最高', '高', '一般', '低', '最低'].map((p, i) => (
+          {[tr('最高'), tr('高'), tr('一般'), tr('低'), tr('最低')].map((p, i) => (
             <option value={i} key={p}>
-              {p}優先
+              {p}
+              {tr('優先')}
             </option>
           ))}
         </select>
       </div>
       {detail && (
         <>
-          <h3>部門成員</h3>
+          <h3>{tr('部門成員')}</h3>
           {team.map((e) => (
             <Member key={e.id} employee={e} />
           ))}
-          {!team.length && <button onClick={() => navigate('staff')}>招募人才</button>}
-          <h3>待辦工作 · {work.length}</h3>
+          {!team.length && <button onClick={() => navigate('staff')}>{tr('招募人才')}</button>}
+          <h3>
+            {tr('待辦工作 ·')} {work.length}
+          </h3>
           {work.map((t) => (
             <div className="row" key={t.id}>
-              {tasks[t.type]}
+              {tr(tasks[t.type])}
               <small>
-                {t.status === 'waiting' ? '等待回覆' : t.status === 'queued' ? '待處理' : '進行中'} ・{' '}
-                {Math.floor((t.completedWU / t.requiredWU) * 100)}%
+                {t.status === 'waiting'
+                  ? tr('等待回覆')
+                  : t.status === 'queued'
+                    ? tr('待處理')
+                    : tr('進行中')}{' '}
+                ・ {Math.floor((t.completedWU / t.requiredWU) * 100)}%
               </small>
             </div>
           ))}

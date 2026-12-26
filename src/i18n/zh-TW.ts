@@ -58,6 +58,7 @@ export const categories = {
 }
 export const titles = {
   office: '營運總部',
+  executive: '年度報告與成就',
   staff: '人才招募與團隊',
   clients: '客戶與保單',
   departments: '部門與積案',
@@ -91,3 +92,40 @@ export function date(day: number) {
     ' 日'
   )
 }
+
+export const saveLabels = {
+  loading: '讀取中',
+  unsaved: '尚未存檔',
+  saving: '儲存中',
+  saved: '已儲存',
+  saveFailed: '儲存失敗',
+  loadFailed: '讀取失敗',
+}
+export const errors: Record<string, string> = {
+  樓層已滿: '這一層已滿，請選擇其他樓層。',
+  'Invalid specialty': '請選擇部門內的專業分支。',
+  'Invalid task force': '請選擇至少兩個部門，每個部門限一人，或清空小組。',
+  'Invalid renewal': '請確認客戶有有效保單及續保策略。',
+  'Invalid stance': '請確認臨分協商方式。',
+  'Unavailable client': '找不到客戶或客戶已流失。',
+  'Insufficient cash': '現金不足。',
+  'Cannot expand': '尚未符合擴建條件。',
+  'Reassign workstation first': '請先將工作站轉交其他同仁。',
+  'Pending employee decision': '請先處理這位同仁的待決事件。',
+  'Candidate or seat unavailable': '人選已更新或座位已滿。',
+}
+
+export const messages = {
+  connectionLost: '存檔連線中斷，請關閉其他遊戲分頁後重新載入。',
+  saved: '進度已儲存',
+  saveFailed: '無法儲存進度，請檢查瀏覽器儲存空間。',
+  filePrefix: '風險帝國-',
+  exportFailed: '無法匯出存檔，請稍後再試。',
+  replaceSave: '匯入後將取代目前進度，確定繼續嗎？',
+  imported: '已匯入存檔',
+  writeFailed: '無法寫入存檔，請檢查儲存空間。',
+  invalidSave: '存檔格式錯誤或版本不相容，請選擇有效的遊戲存檔。',
+  commandFailed: '目前無法執行，請確認條件後再試。',
+  defaultCompany: '風險帝國',
+  enterName: '請輸入公司名稱',
+} as const

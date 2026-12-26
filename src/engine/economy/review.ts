@@ -35,7 +35,7 @@ export function getYearToDateReview(s: GameState): AnnualReviewSnapshot {
     if (next) renewed++
   }
   const leads = s.opportunities.filter(o => o.status !== 'open' && gameYear(o.decidedDay ?? o.createdDay) === year)
-  return { year, revenue, expenses, netProfit: revenue - expenses,
+  return { year, reputation: s.company.reputation, revenue, expenses, netProfit: revenue - expenses,
     renewalRate: decisions ? renewed / decisions : 0,
     conversionRate: leads.length ? leads.filter(o => o.status === 'won').length / leads.length : 0,
     headcount: s.employees.length, companyLevel: s.progression.level,

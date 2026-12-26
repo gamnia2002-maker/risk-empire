@@ -1,3 +1,4 @@
+import { tr, useLocale } from '../i18n'
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import type { Department, GameState } from '../engine/types'
 import type { Daylight } from './daylight'
@@ -27,6 +28,7 @@ export function OfficeCanvas({
   selectEmployee,
   selectDepartment,
 }: OfficeProps) {
+  const { locale } = useLocale()
   const host = useRef<HTMLDivElement>(null)
   const scene = useRef<OfficeScene | null>(null)
   const latest = useRef({
@@ -64,7 +66,7 @@ export function OfficeCanvas({
     latest.current.mode = mode
     latest.current.activeFloor = activeFloor
     scene.current?.syncState(state, mode, activeFloor)
-  }, [state, mode, activeFloor])
+  }, [state, mode, activeFloor, locale])
   useEffect(() => {
     let disposed = false
     async function mount() {
@@ -96,12 +98,12 @@ export function OfficeCanvas({
   return (
     <div
       ref={host}
-      aria-label={activeFloor + 'F ' + floors[activeFloor].name}
+      aria-label={activeFloor + 'F ' + tr(floors[activeFloor].name)}
       style={{ width: '100%', height: '100%', overflow: 'hidden', background: 'transparent' }}
     >
       {failed && (
         <span role="alert" style={{ color: 'ivory' }}>
-          無法顯示辦公室，請重新載入頁面。
+          {tr('無法顯示辦公室，請重新載入頁面。')}
         </span>
       )}
     </div>
