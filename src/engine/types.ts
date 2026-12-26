@@ -54,6 +54,7 @@ export interface Client {
 }
 
 export interface Opportunity {
+  decidedDay?: number
   id: string
   clientId: string
   createdDay: number
@@ -65,6 +66,7 @@ export interface Opportunity {
 }
 
 export interface Policy {
+  decidedDay?: number
   id: string
   clientId: string
   term: number
@@ -227,7 +229,29 @@ export interface UnlockState {
   branches: { department: Department; focus: Industry | PolicyLine; floorId: number }[]
 }
 
+export type Difficulty = 'standard' | 'challenge'
+export type GameOptions = { companyName?: string; difficulty?: Difficulty }
+export interface AnnualReviewSnapshot {
+  reputation?: number
+  year: number
+  revenue: Money
+  expenses: Money
+  netProfit: Money
+  renewalRate: number
+  conversionRate: number
+  headcount: number
+  companyLevel: number
+  activeClients: number
+  cashEnd: Money
+  departmentKpis: Record<Department, { headcount: number; completedTasks: number }>
+}
+
 export interface GameState {
+  achievements: { id: import('../data/achievements').AchievementId; unlockedDay: number; unlockedMonth: number }[]
+  annualReviews: AnnualReviewSnapshot[]
+  reviewLedgerStart: number
+  zeroBacklogStreakDays: number
+  taskForceWins: number
   initialSeed: number
   rngState: number
   gameDay: number
@@ -235,6 +259,7 @@ export interface GameState {
   speed: GameSpeed
   resumeSpeed: 1 | 3
   company: {
+    difficulty: Difficulty
     name: string
     cash: Money
     liabilities: Money
@@ -275,10 +300,10 @@ export interface GameState {
   }
   progression: UnlockState
   processedCommandIds: string[]
-  settings: { reducedMotion: boolean; locale: 'zh-TW' }
+  settings: { reducedMotion: boolean; locale: 'zh-TW' | 'en' }
 }
 
-export const SAVE_SCHEMA_VERSION = 3
+export const SAVE_SCHEMA_VERSION = 4
 export const SCHEMA_VERSION = SAVE_SCHEMA_VERSION
 export interface SavePayload extends GameState {
   schemaVersion: typeof SCHEMA_VERSION

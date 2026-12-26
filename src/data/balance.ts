@@ -16,6 +16,7 @@ const fixedMonthlyExpenses = salaries + salaries * personnelCostBps / 10_000 + r
 export const balance = {
   time: { daysPerMonth, monthsPerYear, daysPerYear: daysPerMonth * monthsPerYear,
     daysPerStep: 1, secondsPerDay: { 1: 6, 3: 2 } },
+  challenge: { cash: 2_200_000, closePenalty: 0.02 },
   initial: {
     cash: 3_000_000, reputation: 45, marketRelationship: 40, culture: 65, operationalRisk: 20,
     receivables: 0, liabilities: 0, employees, morale: 75, fatigue: 10, fixedMonthlyExpenses,
@@ -46,10 +47,10 @@ export const balance = {
   monthlyService: ['maintenance', 'administration'],
   workload: {
     CE: { acquisition: 18, interview: 20, proposal: 30, confirmation: 10,
-      renewal: 20, maintenance: 3, consulting: 40 },
+      renewal: 20, maintenance: 2.6, consulting: 40 },
     RI: { riskReview: 20, marketContact: 35, negotiation: 25 },
     Claim: { ordinaryClaim: 40, majorClaim: 160 },
-    Operation: { placementCheck: 15, policyCheck: 20, administration: 4,
+    Operation: { placementCheck: 15, policyCheck: 20, administration: 3.5,
       commissionCheck: 10, correction: 20 },
   } satisfies { [D in Department]: Record<DepartmentTasks[D], number> },
   weights: {
@@ -82,7 +83,7 @@ export const balance = {
     capacity_push: { chance: 0.1, priceBps: 400, brokerageBps: -40, win: 0, loss: -1 },
   },
   success: {
-    new: { range: [0.15, 0.95], base: 0.123, skill: 0.005, reputation: 0.003, quality: 0.002 },
+    new: { range: [0.15, 0.95], base: 0.165, skill: 0.005, reputation: 0.003, quality: 0.002 },
     renewal: { range: [0.1, 0.98], base: 0.18, trust: 0.004, skill: 0.002, quality: 0.002 },
     capacity: { range: [0.15, 0.95], base: 0.15, skill: 0.006, market: 0.002 },
     error: { range: [0.01, 0.25], base: 0.2, quality: -0.002 },

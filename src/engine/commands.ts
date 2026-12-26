@@ -9,7 +9,7 @@ export type GameCommand = { commandId: string } & (
   | { type: 'PROMOTE_EMPLOYEE'; employeeId: string }
   | { type: 'ASSIGN_DEPARTMENT_HEAD'; employeeId: string; department: Department }
   | { type: 'SET_ANNUAL_BONUS_POLICY'; policy: BonusPolicy }
-  | { type: 'startNewGame'; seed: number; companyName: string }
+  | { type: 'startNewGame'; seed: number; companyName: string; difficulty?: import('./types').Difficulty }
   | { type: 'assignSpecialty'; employeeId: string; specialty: Specialty }
   | { type: 'assignTaskForce'; clientId: string; employeeIds: string[] }
   | { type: 'setRenewalStrategy'; clientId: string; strategy: RenewalStrategy }

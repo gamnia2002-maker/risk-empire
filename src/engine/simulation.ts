@@ -4,7 +4,9 @@ import { promote, appoint, evaluateCompanyLevel } from './employees/career'
 import { floorSeats, assignFloor, expandFloor, purchaseDecor } from './progression/floors'
 import { brokerageCommand } from './brokerage'
 import type { GameCommand } from './commands'
-import type { GameState, Task } from './types'
+import { closeYear } from './economy/review'
+import { evaluateAchievements } from './progression/achievements'
+import type { GameOptions, GameState, Task } from './types'
 import { createRng } from './rng'
 import { hire, newHire, reassignOrFire, refreshCandidates } from './employees/recruitment'
 import { queueTasks, assignWork, progressWork, updateStaff } from './tasks/scheduler'
@@ -27,12 +29,16 @@ import { resolveEvent } from './events/eventResolver'
 
 const { initial, time, office } = b
 const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x))
-export function createInitialState(seed: number): GameState {
+export function createInitialState(seed: number, options: GameOptions = {}): GameState {
+  const difficulty = options.difficulty ?? 'standard'
+  check(difficulty === 'standard' || difficulty === 'challenge', 'Invalid difficulty')
   const rng = createRng(seed)
   const seatIds = floorSeats(1)
   const s: GameState = {
     initialSeed: seed, rngState: seed, gameDay: 0, nextSequence: 1, speed: 1, resumeSpeed: 1,
-    company: { name: '風險帝國', cash: initial.cash, liabilities: 0, reputation: initial.reputation,
+    achievements: [], annualReviews: [], reviewLedgerStart: 0, zeroBacklogStreakDays: 0, taskForceWins: 0,
+    company: { name: options.companyName?.trim() || '風險帝國', difficulty,
+      cash: difficulty === 'challenge' ? b.challenge.cash : initial.cash, liabilities: 0, reputation: initial.reputation,
       marketRelationship: initial.marketRelationship, culture: initial.culture, operationalRisk: initial.operationalRisk,
       marketMultiplier: b.market.initial, crisisSinceDay: null, status: 'operating' },
     departmentPriorities: { CE: 2, RI: 2, Operation: 2, Claim: 2 },
@@ -78,7 +84,7 @@ function command(s: GameState, cmd: GameCommand) {
       break
     case 'startNewGame':
       check(cmd.companyName.trim(), 'Empty company name')
-      s.company.name = cmd.companyName
+      s.company.name = cmd.companyName.trim()
       break
     case 'togglePause': case 'setSpeed': {
       const speed = cmd.type === 'togglePause' ? (s.speed ? 0 : s.resumeSpeed) : cmd.speed
@@ -114,7 +120,7 @@ function command(s: GameState, cmd: GameCommand) {
 function dispatch(state: GameState, cmd: GameCommand, snapshot: boolean) {
   check(cmd.commandId.trim(), 'Missing command ID')
   if (state.processedCommandIds.includes(cmd.commandId)) return state
-  const s = cmd.type === 'startNewGame' ? createInitialState(cmd.seed) : snapshot ? copy(state) : state
+  const s = cmd.type === 'startNewGame' ? createInitialState(cmd.seed, cmd) : snapshot ? copy(state) : state
   command(s, cmd)
   if (snapshot) assertInvariants(s)
   return s
@@ -186,6 +192,10 @@ function advance(s: GameState) {
     updateUnlocks(s)
   } else s.progression.level = evaluateCompanyLevel(s).level
   s.rngState = rng.state
+  if (day % time.daysPerYear === 0) closeYear(s)
+  s.zeroBacklogStreakDays = s.tasks.some(t => !('closedDay' in t) && t.dueDay < day)
+    ? 0 : s.zeroBacklogStreakDays + 1
+  evaluateAchievements(s)
 }
 
 export function stepDay(state: GameState): GameState {
@@ -197,8 +207,8 @@ export function stepDay(state: GameState): GameState {
 }
 
 // Batch runs own one mutable snapshot. The same command and day reducers avoid copying years of history each tick.
-export function simulationSession(seed: number) {
-  let state = createInitialState(seed)
+export function simulationSession(seed: number, options?: GameOptions) {
+  let state = createInitialState(seed, options)
   return {
     get state() { return state },
     send(cmd: GameCommand) { state = dispatch(state, cmd, false) },

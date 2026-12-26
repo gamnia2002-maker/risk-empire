@@ -26,5 +26,6 @@ export function completeOperation(s: GameState, t: Task, next: () => number) {
     p.operationConfirmed = true
     activate(s, s.clients.find(x => x.id === t.clientId)!, p, o.quality)
     o.status = 'won'
+    o.decidedDay = s.gameDay
   }
 }

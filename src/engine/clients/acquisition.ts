@@ -27,6 +27,7 @@ export function addOpportunity(s: GameState, industry: Industry, next: () => num
 
 export function lose(s: GameState, o: Opportunity, reason: 'expired' | 'lost') {
   o.status = reason
+  o.decidedDay = s.gameDay
   s.clients.find(c => c.id === o.clientId)!.status = 'lost'
   const p = s.policies.find(x => x.clientId === o.clientId && x.status === 'proposal')
   if (p) {
@@ -63,5 +64,6 @@ export function newChance(s: GameState, o: Opportunity, task: Task) {
   const r = b.success.new
   const { ability, bonus } = contributors(s, task, 'newChance')
   return clamp(r.base + r.skill * ability + r.reputation * s.company.reputation + r.quality * o.quality +
-    bonus + synergy(s, o.clientId) * b.team.chance + o.successModifier - o.difficulty, ...r.range)
+    bonus + synergy(s, o.clientId) * b.team.chance + o.successModifier - o.difficulty -
+    (s.company.difficulty === 'challenge' ? b.challenge.closePenalty : 0), ...r.range)
 }

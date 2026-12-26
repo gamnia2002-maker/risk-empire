@@ -1,8 +1,11 @@
+import { saveLabels } from '../i18n/zh-TW'
+import { Executive } from './Executive'
+import { Language } from './Guide'
 import { useRef } from 'react'
 import { X, ArrowLeft } from 'lucide-react'
 import { dispatch, download, restore, save, useGame } from '../state/gameStore'
 import { navigate, useUI } from '../state/uiStore'
-import { departmentIds, departments, person, titles } from '../i18n/zh-TW'
+import { tr, copy, departmentIds, departments, person, titles } from '../i18n'
 import { Inspector, Staff, Workload } from './People'
 import { Clients, Finance } from './Business'
 import { Equipment } from './Equipment'
@@ -14,16 +17,16 @@ function Settings() {
   const reduced = useUI((s) => s.reducedMotion)
   return (
     <div className="settings">
-      <h3>遊戲進度</h3>
+      <h3>{tr('遊戲進度')}</h3>
       <p>
-        {status} ・ 第 {revision} 版
+        {tr(saveLabels[status])} {tr('・ 第')} {revision} {tr('版')}
       </p>
-      <p>每 30 秒自動儲存在這台裝置上。</p>
+      <p>{tr('每 30 秒自動儲存在這台裝置上。')}</p>
       <button disabled={busy} className="primary" onClick={() => void save(true)}>
-        手動存檔
+        {tr('手動存檔')}
       </button>
       <button disabled={busy} onClick={download}>
-        匯出存檔
+        {tr('匯出存檔')}
       </button>
       <input
         ref={input}
@@ -37,11 +40,20 @@ function Settings() {
         }}
       />
       <button disabled={busy} onClick={() => input.current?.click()}>
-        匯入存檔
+        {tr('匯入存檔')}
       </button>
-      <h3>顯示設定</h3>
+      <h3>{tr('顯示設定')}</h3>
+      <Language />
+      <button
+        onClick={() => {
+          navigate()
+          useUI.setState({ tour: 0, toast: null })
+        }}
+      >
+        {copy('重播新手導覽', 'Replay tutorial')}
+      </button>
       <label className="row">
-        減少動態效果
+        {tr('減少動態效果')}
         <input
           type="checkbox"
           checked={reduced}
@@ -50,7 +62,7 @@ function Settings() {
           }}
         />
       </label>
-      <h3>重新開始</h3>
+      <h3>{tr('重新開始')}</h3>
       <button
         className="danger"
         disabled={busy}
@@ -59,7 +71,7 @@ function Settings() {
           useUI.setState({ welcome: true, newCompany: true })
         }}
       >
-        成立新公司
+        {tr('成立新公司')}
       </button>
     </div>
   )
@@ -72,6 +84,7 @@ export function Panel() {
   if (!inspect && panel === 'office') return null
   const pages = {
     office: null,
+    executive: <Executive game={game} />,
     staff: <Staff game={game} />,
     clients: <Clients game={game} />,
     finance: <Finance game={game} />,
@@ -91,12 +104,12 @@ export function Panel() {
     <aside key={panel + selectedEmployeeId + d + equipment} className={inspect ? 'inspect' : ''}>
       <header>
         {inspect && (
-          <button aria-label="返回列表" onClick={() => navigate(e ? 'staff' : 'departments')}>
+          <button aria-label={tr('返回列表')} onClick={() => navigate(e ? 'staff' : 'departments')}>
             <ArrowLeft />
           </button>
         )}
-        <h2>{e ? person(e) : d ? departments[d] : titles[equipment ? 'equipment' : panel]}</h2>
-        <button aria-label="關閉" onClick={() => navigate()}>
+        <h2>{e ? person(e) : d ? tr(departments[d]) : tr(titles[equipment ? 'equipment' : panel])}</h2>
+        <button aria-label={tr('關閉')} onClick={() => navigate()}>
           <X />
         </button>
       </header>
@@ -109,7 +122,7 @@ export function Panel() {
                 aria-pressed={v === equipment}
                 onClick={() => navigate('departments', null, null, v)}
               >
-                {v ? '設備與擴建' : '部門與積案'}
+                {v ? tr('設備與擴建') : tr('部門與積案')}
               </button>
             ))}
           </div>

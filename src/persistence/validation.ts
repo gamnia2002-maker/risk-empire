@@ -1,3 +1,5 @@
+import { achievements } from '../data/achievements'
+import { gameMonth } from '../engine/clock'
 import { evaluateCompanyLevel } from '../engine/employees/career'
 import { bonusPolicies, ranks } from '../data/career'
 import { decor } from '../data/office'
@@ -71,11 +73,19 @@ const slot: Rule = x => text(x) && /^(desk-[1-9]\d*|coffee-[12]|itSystem|meeting
 const desk = { slotId: slot, employeeId: text }
 const bonus = one(...Object.keys(bonusPolicies))
 const floorNumber = one(1,2,3,4)
+const money = between(-max, max, true)
+const decidedDay: Rule = x => x === undefined || nat(x)
 const schema = shape({
+  reviewLedgerStart: nat, taskForceWins: nat, zeroBacklogStreakDays: nat,
+  achievements: list(shape({ id: one(...Object.keys(achievements)), unlockedDay: pos, unlockedMonth: pos })),
+  annualReviews: list(shape({ year: pos, reputation: x => x === undefined || score(x), revenue: money, expenses: money, netProfit: money,
+    renewalRate: between(0,1), conversionRate: between(0,1), headcount: nat, companyLevel: between(1,5,true),
+    activeClients: nat, cashEnd: money, departmentKpis: shape(Object.fromEntries(
+      departments.map(d => [d, shape({ headcount: nat, completedTasks: nat })]))) })),
   schemaVersion: one(SCHEMA_VERSION), gameVersion: text, saveId: text, revision: nat, initialSeed: uint, rngState: uint,
   gameDay: nat, nextSequence: pos, speed: one(0,1,3), resumeSpeed: one(1,3), processedCommandIds: ids,
-  settings: shape({ reducedMotion: bool, locale: one('zh-TW') }),
-  company: shape({ name: text, cash: between(-max,max,true), liabilities: nat, reputation: score,
+  settings: shape({ reducedMotion: bool, locale: one('zh-TW','en') }),
+  company: shape({ difficulty: one('standard','challenge'), name: text, cash: between(-max,max,true), liabilities: nat, reputation: score,
     marketRelationship: score, culture: score, operationalRisk: score, marketMultiplier: between(b.market.min,b.market.max),
     crisisSinceDay: nullable(nat), status: one('operating','crisis','bankrupt') }),
   departmentPriorities: shape(Object.fromEntries(departments.map(d => [d, priority]))),
@@ -87,9 +97,9 @@ const schema = shape({
     taskForce: ids, renewalStrategy: nullable(one(...Object.keys(renewalLabels))),
     riNegotiation: nullable(one(...Object.keys(negotiationLabels))),
     activePolicyIds: ids, status: one('prospect','active','lost') })),
-  opportunities: list(shape({ id: text, clientId: text, createdDay: nat, expiresDay: nat, status: one('open','won','lost','expired'),
+  opportunities: list(shape({ decidedDay, id: text, clientId: text, createdDay: nat, expiresDay: nat, status: one('open','won','lost','expired'),
     difficulty: between(...b.market.difficulty), quality: score, successModifier: between(-1,1) })),
-  policies: list(shape({ id: text, clientId: text, term: pos, lines: list(one(...lines)), premium: pos,
+  policies: list(shape({ decidedDay, id: text, clientId: text, term: pos, lines: list(one(...lines)), premium: pos,
     commissionBps: bps, startDay: between(-b.time.daysPerYear,max,true), expiryDay: nat,
     status: one('proposal','active','expired','declined','cancelled'), clientConfirmed: bool, insurerConfirmed: bool,
     operationConfirmed: bool, placementId: nullable(text), commissionStatus: one('pending','recognizedBeforeStart','recognized'),
@@ -128,6 +138,7 @@ function unique(values: unknown[]) {
 
 function references(s: SavePayload) {
   const day = s.gameDay
+  for (const a of s.achievements) check(a.unlockedDay <= day && a.unlockedMonth === gameMonth(a.unlockedDay), 'Invalid unlock')
   const events = [...s.events.pending, ...s.events.priorityQueue, ...s.events.history]
   unique(events.map(e => e.eventInstanceId))
   unique(s.processedCommandIds)
@@ -167,11 +178,13 @@ function references(s: SavePayload) {
       (c.status !== 'active' || (p?.clientId === c.id && p.status === 'active')), 'Invalid active policy')
   }
   for (const o of s.opportunities) check(client.has(o.clientId) && o.createdDay <= day &&
-    o.expiresDay > o.createdDay, 'Invalid opportunity')
+    o.expiresDay > o.createdDay && (o.decidedDay === undefined ||
+      o.status !== 'open' && o.decidedDay >= o.createdDay && o.decidedDay <= day), 'Invalid opportunity')
   for (const p of policy.values()) {
     unique(p.lines)
     const t = tasks.get(p.renewalTaskId ?? '')
-    check(client.has(p.clientId) && p.lines.length && p.expiryDay - p.startDay === b.time.daysPerYear &&
+    check((p.decidedDay === undefined || p.status === 'expired' && p.decidedDay >= p.expiryDay && p.decidedDay <= day) &&
+      client.has(p.clientId) && p.lines.length && p.expiryDay - p.startDay === b.time.daysPerYear &&
       (p.status !== 'active' || (client.get(p.clientId)?.activePolicyIds[0] === p.id &&
         p.clientConfirmed && p.insurerConfirmed && p.operationConfirmed && p.startDay <= day)) &&
       (!p.renewalTaskId || (t?.type === 'renewal' && t.policyId === p.id)) &&

@@ -27,6 +27,7 @@ export function activate(s: GameState, c: Client, p: Policy, quality: number) {
   p.status = 'active'
   p.startDay = s.gameDay
   p.expiryDay = s.gameDay + b.time.daysPerYear
+  if (p.term === 1 && c.taskForce.length >= 2) s.taskForceWins++
   c.status = 'active'
   c.activePolicyIds = [p.id]
   const rules = b.service

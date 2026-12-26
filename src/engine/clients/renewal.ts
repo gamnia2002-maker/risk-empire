@@ -33,6 +33,7 @@ export function settleRenewals(s: GameState, next: () => number) {
     const c = s.clients.find(x => x.id === p.clientId)!
     const won = t?.status === 'completed' && next() < renewalChance(s, c, t)
     p.status = 'expired'
+    p.decidedDay = s.gameDay
     c.activePolicyIds = []
     c.status = 'lost'
     if (!t || t.status !== 'completed') continue

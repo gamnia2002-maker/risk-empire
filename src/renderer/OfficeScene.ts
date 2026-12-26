@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import type { Floor } from '../data/office'
 import { Application, Container, Graphics } from 'pixi.js'
 import type { Department, GameState } from '../engine/types'
@@ -24,11 +25,12 @@ export class OfficeScene {
   private decor?: ReturnType<typeof furnish>
   private mode: Daylight = 'morning'
   private initialized = false
-  private signs = zones.map((z) => {
+  private captions = zones.map((z) => label(tr(z.name), 16, 0xfff6e3))
+  private signs = zones.map((z, i) => {
     const sign = new Container()
     const plate = sign.addChild(new Graphics()).roundRect(-36, -14, 72, 28, 5).fill(0x203044)
     plate.roundRect(-32, -9, 4, 18, 2).fill(z.accent)
-    sign.addChild(label(z.name, 16, 0xfff6e3)).x = 3
+    sign.addChild(this.captions[i]!).x = 3
     return sign
   })
   private bubble = new Container()
@@ -102,6 +104,9 @@ export class OfficeScene {
 
   syncState(state: Readonly<GameState>, mode = weeklyLight(state.gameDay), floor: Floor = 1) {
     this.app.start()
+    this.captions.forEach((caption, i) => {
+      caption.text = tr(zones[i]!.name)
+    })
     this.mode = mode
     const c = this.controller
     if (floor !== c.grid.floor) this.camera?.recenter()
@@ -179,8 +184,8 @@ export class OfficeScene {
     const speaker = c.actors[Math.floor(c.time / 7) % c.actors.length]
     this.bubble.visible = !!speaker?.bubble && c.time % 7 < 4
     if (!speaker || !this.bubble.visible) return
-    if (this.line.text !== speaker.bubble) {
-      this.line.text = speaker.bubble
+    if (this.line.text !== tr(speaker.bubble)) {
+      this.line.text = tr(speaker.bubble)
       const w = this.line.width / 2 + 12
       this.bubblePlate
         .clear()
