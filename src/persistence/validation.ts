@@ -53,6 +53,7 @@ const task = variant('status', {
   contributions: list(shape({ employeeId: text, wu: between(0.01,b.staff.maxWU), quality: score })),
   assignedEmployeeIds: ids, qualityModifier: finite, successModifier: between(-1,1),
   agreedFee: x => x === undefined || nat(x),
+  revenueBps: x => x === undefined || bps(x),
 }, { queued: {}, inProgress: {}, waiting: { reason: one('client','insurer','market','documents','delay'),
   reviewDay: nat }, completed: closed, cancelled: closed })
 const ce = { policyId: text, term: pos }
@@ -191,7 +192,7 @@ function references(s: SavePayload) {
       if ('targetId' in effect) {
         const id = effect.targetId
         const ok = effect.code === 'TR' ? client.has(id) :
-          ['MOR','FAT','restDays','salaryBps'].includes(effect.code) ? knownEmployee(id) :
+          ['MOR','FAT','restDays','salaryBps','recheckDays'].includes(effect.code) ? knownEmployee(id) :
           tasks.has(id) || policy.has(id) || placements.has(id) || s.opportunities.some(o => o.id === id)
         check(ok, 'Missing event target')
         if (['agreedFee','revenueBps','salaryBps','delayDays','restDays','recheckDays'].includes(effect.code))

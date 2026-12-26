@@ -1,0 +1,4 @@
+strategy,bankruptPct,medianCash,meanCash,meanRep,renewalPct,newPct,clients12,clientsEnd,staffEnd,monthlyEvents,events,backlog,oldest,days
+conservative,42,-231263,-110429.27,49.88,88,9.47,18,19,5,4,84.5,26,509,67350
+balanced,47,-599238.5,-289594.05,49.8,88.15,11.47,20,23,6,4,95,26,389,65430
+aggressive,71,-897190,-636968.46,51.51,85.43,17.69,30,32,8,4,99.5,8,239,62936

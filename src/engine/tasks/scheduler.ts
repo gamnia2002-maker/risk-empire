@@ -1,5 +1,6 @@
 import { balance } from '../../data/balance'
-import { roundWU } from '../employees/attributes'
+import { teamEffects } from '../employees/traits'
+import { clamp, roundWU } from '../employees/attributes'
 import { dailyCapacity, quality, updateEmployee } from '../employees/productivity'
 import type { GameState, Task, Employee } from '../types'
 import { transition } from './taskMachine'
@@ -14,11 +15,17 @@ export function queueTasks(s: GameState, day: number) {
 
 export function assignWork(s: GameState, tasks: Task[], day: number) {
   const staff = s.employees.map(e => ({ e, time: e.forcedRestDay === day ? 0 : 1, work: 0, load: 0 }))
+  const rooms = new Map(staff.map(({ e }) => [e, s.equipment.filter(item => {
+    if (item.type !== 'claimRoom' && item.type !== 'meetingRoom') return true
+    const users = s.employees.filter(x => item.type === 'claimRoom' ? x.department === 'Claim' :
+      x.department === 'CE' || x.department === 'RI')
+    return users.indexOf(e) < balance.equipment[item.type].capacity
+  })]))
   const assignments: { task: Task; e: Employee; wu: number; quality: number }[] = []
   for (const task of tasks) {
     let remaining = roundWU(task.requiredWU - task.completedWU)
     const team = staff.filter(a => a.e.department === task.department && a.e.forcedRestDay !== day)
-    const capacities = team.map(a => dailyCapacity(a.e, task, s.equipment))
+    const capacities = team.map(a => dailyCapacity(a.e, task, rooms.get(a.e)!))
     const demand = remaining / capacities.reduce((sum, n) => sum + n, 0)
     for (const [i, a] of team.entries()) {
       a.load += demand
@@ -27,7 +34,7 @@ export function assignWork(s: GameState, tasks: Task[], day: number) {
       if (wu <= 0) continue
       if (task.status === 'queued') transition(task, { status: 'inProgress' })
       task.assignedEmployeeIds.push(a.e.id)
-      assignments.push({ task, e: a.e, wu, quality: quality(a.e, task, s.equipment) })
+      assignments.push({ task, e: a.e, wu, quality: quality(a.e, task, rooms.get(a.e)!) })
       a.time = Math.max(0, a.time - wu / cap)
       a.work = roundWU(a.work + wu)
       remaining = roundWU(remaining - wu)
@@ -49,9 +56,11 @@ export function progressWork(plan: ReturnType<typeof assignWork>, day: number, o
 
 export function updateStaff(s: GameState, plan: ReturnType<typeof assignWork>, day: number) {
   for (const { e, load, work } of plan.staff) {
-    const mentor = s.employees.some(other => other !== e && other.department === e.department && other.trait === 'T12')
+    const mentor = s.employees.filter(other => other !== e && other.department === e.department && other.trait === 'T12').length
     const items = s.equipment.filter(i => i.type !== 'coffeeBar' ||
       s.employees.indexOf(e) < s.equipment.filter(j => j.type === 'coffeeBar').length * balance.equipment.coffeeBar.capacity)
     updateEmployee(e, day, load, work, items, mentor)
+    if (day % balance.time.daysPerMonth === 0)
+      e.morale = clamp(e.morale + teamEffects(s.employees, e.department).morale)
   }
 }

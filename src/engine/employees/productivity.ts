@@ -1,13 +1,14 @@
 import { balance } from '../../data/balance'
 import type { Employee, Equipment, Task } from '../types'
+import { modifier } from './traits'
 import { clamp, gainExperience, roundWU, skill } from './attributes'
 
 const { staff: f, equipment: eq, quality: q } = balance
 export function dailyCapacity(e: Employee, task?: Task, equipment: Equipment[] = []) {
-  const trait: Record<string, number> = e.trait ? balance.traits[e.trait] : {}
   const isDocument = task?.department === 'Operation'
-  const multiplier = trait.allWU ?? (task && trait[task.type + 'WU']) ??
-    (isDocument && trait.operationWU || ((isDocument || task?.department === 'Claim') && trait.documentAndClaimWU) || 1)
+  const shared = isDocument || task?.department === 'Claim' ? modifier(e.trait, 'documentAndClaimWU', 1) : 1
+  const multiplier = modifier(e.trait, 'allWU', task ? modifier(e.trait, task.type + 'WU',
+    isDocument ? modifier(e.trait, 'operationWU', shared) : shared) : 1)
   let bonus = 0
   for (const item of equipment) {
     if (isDocument && item.type === 'dualMonitor' && item.employeeId === e.id) bonus += eq.dualMonitor.documentBonus
@@ -23,15 +24,15 @@ export function dailyCapacity(e: Employee, task?: Task, equipment: Equipment[] =
 
 export function quality(e: Employee, task: Task, equipment: Equipment[]) {
   let bonus = task.qualityModifier
-  const trait: Record<string, number> = e.trait ? balance.traits[e.trait] : {}
-  if (task.department === 'Operation') bonus += trait.documentQuality ?? trait.documentAndClaimQuality ?? 0
-  if (task.department === 'Claim') bonus += trait.claimQuality ?? trait.documentAndClaimQuality ?? 0
+  const shared = modifier(e.trait, 'documentAndClaimQuality')
+  if (task.department === 'Operation') bonus += modifier(e.trait, 'documentQuality', shared)
+  if (task.department === 'Claim') bonus += modifier(e.trait, 'claimQuality', shared)
   if (task.type === 'majorClaim' && equipment.some(i => i.type === 'claimRoom')) bonus += eq.claimRoom.majorQuality
   return clamp(skill(e) + q.morale * (e.morale - q.moraleCenter) + q.fatigue * e.fatigue + Math.min(q.maxBonus, bonus))
 }
 
 export function updateEmployee(e: Employee, day: number, demandRatio: number, work: number,
-  equipment: Equipment[] = [], mentor = false) {
+  equipment: Equipment[] = [], mentor: boolean | number = false) {
   const load = clamp(demandRatio, 0, f.maxLoad)
   const recovery = equipment.some(i => i.type === 'coffeeBar') ? eq.coffeeBar.recovery : 1
   const ergonomic = equipment.some(i => i.type === 'ergonomic' && i.employeeId === e.id)
@@ -42,5 +43,5 @@ export function updateEmployee(e: Employee, day: number, demandRatio: number, wo
   e.fatigue = clamp(e.fatigue + (resting ? -f.restRecovery : f.fatiguePerLoad * load * stress - f.recovery * recovery))
   if (e.fatigue >= f.restThreshold) e.forcedRestDay = day + 1
   else if (resting) e.forcedRestDay = null
-  gainExperience(e, work, mentor ? balance.traits.T12.teammateExp - 1 : 0)
+  gainExperience(e, work, Number(mentor) * (balance.traits.T12.teammateExp - 1))
 }

@@ -79,3 +79,8 @@ export function profitSince(s: GameState, afterDay: number) {
   }
   return profit
 }
+
+export function purchase(s: GameState, sourceId: string, kind: 'equipment' | 'recruitment' | 'expansion', amount: number) {
+  check(s.company.cash >= amount, 'Insufficient cash')
+  check(post(s, { kind, amount, day: s.gameDay, transactionKey: 'purchase:' + sourceId, sourceId }), 'Duplicate purchase')
+}

@@ -1,32 +1,30 @@
 import { balance as b } from '../data/balance'
 import type { GameCommand } from './commands'
-import type { Attribute, Client, Employee, EventOptionId, GameState, Policy, Task, Trait } from './types'
+import type { GameState, Task } from './types'
 import { createRng } from './rng'
-import { attributes, clamp, skill } from './employees/attributes'
+import { roundWU } from './employees/attributes'
+import { hire, newHire, reassignOrFire, refreshCandidates } from './employees/recruitment'
 import { queueTasks, assignWork, progressWork, updateStaff } from './tasks/scheduler'
-import { enqueue, taskQuality, transition } from './tasks/taskMachine'
-import { collectDue, recognizeRevenue } from './economy/receivables'
-import { check, post, rate, profitSince } from './economy/ledger'
-import { monthlyExpenses, payMonthly } from './economy/payroll'
+import { enqueue } from './tasks/taskMachine'
+import { collectDue } from './economy/receivables'
+import { check } from './economy/ledger'
+import { payMonthly } from './economy/payroll'
 import { assertInvariants } from './invariants'
+import { buyEquipment, assignWorkstation } from './progression/equipment'
+import { expandOffice, updateUnlocks } from './progression/unlocks'
+import { addOpportunity, generateOpportunities } from './clients/acquisition'
+import { scheduleRenewal, settleRenewals } from './clients/renewal'
+import { complexity } from './clients/policies'
+import { completeCE } from './departments/ce'
+import { completeRI } from './departments/ri'
+import { completeOperation } from './departments/operation'
+import { accident, completeClaim } from './departments/claim'
+import { evaluateEvents } from './events/eventEngine'
+import { resolveEvent } from './events/eventResolver'
 
-const { initial, time, office, staff } = b
+const { initial, time, office } = b
 const seats = (count: number) => Array.from({ length: count }, (_, i) => 'seat-' + (i + 1))
 const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x))
-const newHire = { fatigue: initial.fatigue, morale: initial.morale, exp: 0, growthThisMonth: 0,
-  forcedRestDay: null, floorId: 1 }
-
-function recruit(s: GameState, next: () => number) {
-  const traits = Object.keys(b.traits) as Trait[]
-  s.candidates = Array.from({ length: staff.candidatesPerMonth }, () => {
-    const id = 'candidate-' + s.nextSequence++
-    const values = Object.fromEntries(attributes.map(a => [a, 1 + Math.floor(next() * 100)])) as Record<Attribute, number>
-    const trait = traits[Math.floor(next() * traits.length)]!
-    const salary = Math.round(Object.values(values).reduce((a, n) => a + n, 0) / attributes.length * 1000)
-    return { id, name: id, attributes: values, trait, salary }
-  })
-}
-
 export function createInitialState(seed: number): GameState {
   const rng = createRng(seed)
   const seatIds = seats(office.seats)
@@ -55,35 +53,14 @@ export function createInitialState(seed: number): GameState {
       status: 'active', clientConfirmed: true, insurerConfirmed: true, operationConfirmed: true,
       placementId: null, commissionStatus, renewalTaskId: null })
   }
-  recruit(s, rng.next)
+  refreshCandidates(s, rng.next)
+  for (const industry of initial.opportunityIndustries) addOpportunity(s, industry, rng.next)
   s.rngState = rng.state
   return s
 }
 
-function resolve(s: GameState, id: string, option: EventOptionId, day: number) {
-  const event = s.events.pending.find(e => e.eventInstanceId === id)
-  check(event && ['A','B','C'].includes(option), 'Invalid decision')
-  s.events.pending = s.events.pending.filter(e => e !== event)
-  s.events.history.push({ ...event, status: 'resolved', selectedOptionId: option, resolvedEffects: [], resolvedDay: day })
-  s.events.cooldownUntil[event.templateId] = day + b.events.cooldownDays
-  if (event.major && !s.events.pending.some(e => e.major)) s.speed = s.resumeSpeed
-}
-
-export function applyCommand(state: GameState, cmd: GameCommand): GameState {
-  check(cmd.commandId.trim(), 'Missing command ID')
-  if (state.processedCommandIds.includes(cmd.commandId)) return state
-  const s = cmd.type === 'startNewGame' ? createInitialState(cmd.seed) : copy(state)
+function command(s: GameState, cmd: GameCommand) {
   const floor = s.office.floors[0]
-  const employee = (id: string): Employee => {
-    const e = s.employees.find(e => e.id === id)
-    check(e, 'Unknown employee')
-    return e
-  }
-  function purchase(kind: 'equipment' | 'recruitment' | 'expansion', amount: number) {
-    check(s.company.cash >= amount, 'Insufficient cash')
-    check(post(s, { kind, amount, day: s.gameDay, transactionKey: 'purchase:' + cmd.commandId,
-      sourceId: cmd.commandId }), 'Duplicate purchase')
-  }
   if ('department' in cmd) check(floor.departments.includes(cmd.department), 'Unknown department')
   const paused = s.events.pending.some(e => e.major)
   switch (cmd.type) {
@@ -106,214 +83,110 @@ export function applyCommand(state: GameState, cmd: GameCommand): GameState {
       check([0,1,2,3,4].includes(cmd.priority), 'Invalid priority')
       s.departmentPriorities[cmd.department] = cmd.priority
       break
-    case 'assignEmployeeDepartment': case 'fireEmployee': {
-      const e = employee(cmd.employeeId)
-      for (const t of s.tasks) if (t.assignedEmployeeIds.includes(e.id)) transition(t, { status: 'queued' })
-      if (cmd.type === 'assignEmployeeDepartment') e.department = cmd.department
-      else {
-        check(!s.equipment.some(i => 'employeeId' in i && i.employeeId === e.id), 'Reassign workstation first')
-        check(![...s.events.pending, ...s.events.priorityQueue].some(event =>
-          event.targetEmployeeIds.includes(e.id)), 'Pending employee decision')
-        s.employees = s.employees.filter(other => other !== e)
-      }
-      break
-    }
-    case 'hireEmployee': {
-      const candidate = s.candidates.find(c => c.id === cmd.candidateId)
-      const seatId = floor.seatIds.find(id => !s.employees.some(e => e.seatId === id))
-      check(candidate && seatId, 'Candidate or seat unavailable')
-      purchase('recruitment', rate(candidate.salary, staff.hiringCostBps))
-      s.employees.push({ ...candidate, ...newHire, department: cmd.department, seatId, hiredDay: s.gameDay })
-      s.candidates = s.candidates.filter(c => c !== candidate)
-      break
-    }
-    case 'buyEquipment': {
-      const i = cmd.installation
-      check(cmd.floorId === 1 && floor.slotIds.includes(i.slotId) &&
-        !s.equipment.some(item => item.slotId === i.slotId), 'Unavailable slot')
-      check(Object.hasOwn(b.equipment, i.type) &&
-        ('employeeId' in i) === (i.type === 'ergonomic' || i.type === 'dualMonitor'), 'Invalid equipment')
-      if ('employeeId' in i) {
-        employee(i.employeeId)
-        check(i.slotId.startsWith('desk-') && !s.equipment.some(item => 'employeeId' in item &&
-          item.employeeId === i.employeeId), 'Invalid workstation')
-      } else check(i.type === 'coffeeBar' ? i.slotId.startsWith('coffee-') : i.type === i.slotId, 'Invalid installation')
-      purchase('equipment', b.equipment[i.type].cost)
-      s.equipment.push({ ...i, id: cmd.commandId, floorId: 1, purchasedDay: s.gameDay })
-      break
-    }
-    case 'assignWorkstation': {
-      const item = s.equipment.find(i => i.id === cmd.equipmentId)
-      check(item && 'employeeId' in item && !s.equipment.some(i => i !== item && 'employeeId' in i &&
-        i.employeeId === cmd.employeeId), 'Invalid workstation')
-      item.employeeId = employee(cmd.employeeId).id
-      break
-    }
-    case 'expandOffice':
-      check(cmd.floorId === 1 && !s.office.expanded && s.progression.expansionUnlocked &&
-        s.company.cash >= office.expansionCost + monthlyExpenses(s, true) * b.unlocks.level2.postExpansionReserveMonths,
-      'Cannot expand')
-      purchase('expansion', office.expansionCost)
-      s.office.expanded = true
-      floor.seatIds = seats(office.expandedSeats)
-      for (let i = office.seats + 1; i <= office.expandedSeats; i++) floor.slotIds.push(`desk-${i}`)
-      break
-    case 'resolveEvent': resolve(s, cmd.eventInstanceId, cmd.optionId, s.gameDay); break
+    case 'assignEmployeeDepartment': reassignOrFire(s, cmd.employeeId, cmd.department); break
+    case 'fireEmployee': reassignOrFire(s, cmd.employeeId); break
+    case 'hireEmployee': hire(s, cmd.candidateId, cmd.department, cmd.commandId); break
+    case 'buyEquipment': buyEquipment(s, cmd.floorId, cmd.installation, cmd.commandId); break
+    case 'assignWorkstation': assignWorkstation(s, cmd.equipmentId, cmd.employeeId); break
+    case 'expandOffice': expandOffice(s, cmd.floorId, cmd.commandId); break
+    case 'resolveEvent': resolveEvent(s, cmd.eventInstanceId, cmd.optionId); break
     default: throw new Error('Unknown command')
   }
   s.processedCommandIds.push(cmd.commandId)
-  assertInvariants(s)
+}
+
+function dispatch(state: GameState, cmd: GameCommand, snapshot: boolean) {
+  check(cmd.commandId.trim(), 'Missing command ID')
+  if (state.processedCommandIds.includes(cmd.commandId)) return state
+  const s = cmd.type === 'startNewGame' ? createInitialState(cmd.seed) : snapshot ? copy(state) : state
+  command(s, cmd)
+  if (snapshot) assertInvariants(s)
   return s
 }
 
-function generateWork(s: GameState, day: number, next: () => number) {
-  for (const o of s.opportunities) if (o.status === 'open' && o.expiresDay <= day) o.status = 'expired'
-  if ((day - 1) % time.daysPerMonth === 0) {
-    const o = b.opportunities
-    const count = clamp(Math.floor(o.base + s.company.reputation * o.perReputation +
-      s.employees.filter(e => e.department === 'CE').length * o.perCE), o.min, o.max)
-    for (let i = 0; i < count; i++) {
-      const id = 'prospect-' + s.nextSequence++
-      const industry = initial.opportunityIndustries[Math.floor(next() * initial.opportunityIndustries.length)]!
-      const { small, medium, large } = b.sizes
-      const roll = next() * (small.weight + medium.weight + (s.company.reputation >= b.market.largeMinReputation ? large.weight : 0))
-      const size = roll < small.weight ? 'small' : roll < small.weight + medium.weight ? 'medium' : 'large'
-      s.clients.push({ id, industry, size, name: id, trust: 50, activePolicyIds: [], status: 'prospect' })
-      const expiresDay = day + o.lifetimeDays
-      s.opportunities.push({ id: 'opp-' + id, clientId: id, createdDay: day, expiresDay, status: 'open',
-        difficulty: next() * b.market.difficulty[1], quality: 0, successModifier: 0 })
-      enqueue(s, 'CE', 'acquisition', id, 2, day, expiresDay, b.industries[industry].complexity * b.sizes[size].complexity)
-    }
-  }
+export function applyCommand(state: GameState, cmd: GameCommand) {
+  return dispatch(state, cmd, true)
+}
+
+function generateWork(s: GameState, next: () => number) {
+  const day = s.gameDay
+  generateOpportunities(s, next)
+  const monthly = (day - 1) % time.daysPerMonth === 0
   for (const p of s.policies) {
     if (p.status !== 'active' || p.expiryDay < day) continue
-    const c = s.clients.find(c => c.id === p.clientId)!
-    const info = b.industries[c.industry]
-    const complexity = info.complexity * b.sizes[c.size].complexity
-    if (!p.renewalTaskId && p.expiryDay - day <= b.opportunities.renewalLeadDays)
-      p.renewalTaskId = enqueue(s, 'CE', 'renewal', c.id, 1, day, p.expiryDay, complexity, p.id).id
-    if ((day - 1) % time.daysPerMonth === 0) {
-      enqueue(s, 'CE', 'maintenance', c.id, 3, day, day + time.daysPerMonth - 1, complexity, p.id)
-      enqueue(s, 'Operation', 'administration', c.id, 3, day, day + time.daysPerMonth - 1, complexity, p.id)
-    }
-    if (next() < 1 - (1 - info.annualAccident) ** (1 / time.daysPerYear)) {
-      const major = next() < info.majorShare
-      enqueue(s, 'Claim', major ? 'majorClaim' : 'ordinaryClaim', c.id, major ? 0 : 2, day,
-        day + (major ? b.claims.majorDays : b.claims.ordinaryDays), complexity, p.id)
-    }
-  }
-}
-
-function expire(p: Policy, client: Client) {
-  p.status = 'expired'
-  client.activePolicyIds = []
-  client.status = 'lost'
-}
-
-function results(s: GameState, day: number, done: Task[], next: () => number) {
-  for (const t of done) {
-    if (t.type === 'consulting' && t.agreedFee) recognizeRevenue(s, { kind: 'fee', serviceId: t.id }, day)
-    if (t.type === 'acquisition') {
-      const o = s.opportunities.find(o => o.clientId === t.clientId && o.status === 'open')
-      if (o) o.quality = taskQuality(t)
-    }
-    if (t.type === 'renewal') {
-      const check = enqueue(s, 'Operation', 'policyCheck', t.clientId, 1, day, Math.max(day, t.dueDay), t.complexity, t.policyId)
-      check.caseId = t.id
-    }
-    if (t.type === 'policyCheck') {
-      const error = b.success.error
-      if (next() < clamp(error.base + error.quality * taskQuality(t), ...error.range)) {
-        const fix = enqueue(s, 'Operation', 'correction', t.clientId, 1, day, Math.max(day, t.dueDay), t.complexity, t.policyId)
-        fix.caseId = t.caseId
+    const c = s.clients.find(x => x.id === p.clientId)!
+    scheduleRenewal(s, c, p)
+    if (monthly) {
+      const due = day + time.daysPerMonth - 1
+      for (const type of b.monthlyService) {
+        const pending = s.tasks.find(t => t.type === type && t.clientId === c.id &&
+          !t.caseId.startsWith('event-') && !('closedDay' in t))
+        if (pending) {
+          const wu = type === 'maintenance' ? b.workload.CE.maintenance : b.workload.Operation.administration
+          pending.priority = 2
+          pending.requiredWU = roundWU(pending.requiredWU + roundWU(wu * complexity(c)))
+        } else if (type === 'maintenance') enqueue(s, 'CE', type, c.id, 3, day, due, complexity(c), p.id)
+        else enqueue(s, 'Operation', type, c.id, 3, day, due, complexity(c), p.id)
       }
     }
+    accident(s, c, p)
   }
-  for (const p of [...s.policies]) {
-    if (p.status !== 'active' || p.expiryDay > day) continue
-    const c = s.clients.find(c => c.id === p.clientId)!
-    const t = s.tasks.find(t => t.id === p.renewalTaskId)
-    if (!t || t.status === 'cancelled') {
-      expire(p, c)
-      continue
+}
+
+function advance(s: GameState) {
+  const day = ++s.gameDay
+  collectDue(s, day)
+  if (!(day % time.daysPerMonth)) payMonthly(s, day)
+  // Unattended ordinary decisions use the lower-intervention choice before the next work cycle.
+  for (const e of s.events.pending) if (!e.major && e.dueDay !== null && e.dueDay <= day)
+    resolveEvent(s, e.eventInstanceId, 'B')
+  const rng = createRng(s.rngState)
+  const start = s.tasks.length
+  generateWork(s, rng.next)
+  const queue = queueTasks(s, day)
+  const continuingClaims = queue.filter(t => t.department === 'Claim' && t.createdDay === day - 1)
+  const plan = assignWork(s, queue, day)
+  const done: Task[] = []
+  progressWork(plan, day, t => done.push(t))
+  for (const t of done) {
+    switch (t.department) {
+      case 'CE': completeCE(s, t, rng.next); break
+      case 'RI': completeRI(s, t, rng.next); break
+      case 'Claim': completeClaim(s, t); break
+      case 'Operation': completeOperation(s, t, rng.next); break
     }
-    const checks = s.tasks.filter(a => a.caseId === t.id && a.department === 'Operation')
-    if (t.status !== 'completed' || !checks.some(a => a.type === 'policyCheck') ||
-      checks.some(a => a.status !== 'completed')) continue
-    const r = b.success.renewal
-    const ce = s.employees.find(e => e.id === t.contributions[0]?.employeeId)
-    const bonus = ce?.trait === 'T02' ? b.traits.T02.renewalChance : ce?.trait === 'T01' ? b.traits.T01.renewalChance : 0
-    const chance = clamp(r.base + r.trust * c.trust + r.skill * (ce ? skill(ce, 'CE') : 0) +
-      r.quality * taskQuality(t) + bonus + t.successModifier -
-      (day > p.expiryDay ? b.opportunities.lateRenewalPenalty : 0), ...r.range)
-    expire(p, c)
-    if (next() >= chance) continue
-    const id = 'policy-' + s.nextSequence++
-    s.policies.push({ ...p, id, term: p.term + 1, status: 'active', startDay: day, expiryDay: day + time.daysPerYear,
-      renewalTaskId: null, placementId: null, commissionStatus: 'pending' })
-    c.status = 'active'
-    c.activePolicyIds = [id]
-    recognizeRevenue(s, { kind: 'renewal', policyId: id, term: p.term + 1 }, day)
   }
-}
-
-function decisions(s: GameState, day: number) {
-  for (const e of s.events.pending) if (e.dueDay !== null && e.dueDay <= day) resolve(s, e.eventInstanceId, 'A', day)
-  while (s.events.pending.length < b.events.pendingLimit && s.events.priorityQueue.length) {
-    const e = s.events.priorityQueue.shift()!
-    s.events.pending.push({ ...e, status: 'pending' })
-    if (e.major) s.speed = 0
-  }
-}
-
-function closeDay(s: GameState, day: number, next: () => number) {
+  settleRenewals(s, rng.next)
+  if ((day - 1) % time.daysPerMonth === 0) for (const e of s.employees) e.growthThisMonth = 0
+  updateStaff(s, plan, day)
+  const changes = s.tasks.slice(start).concat(done.filter(t => t.type === 'confirmation' && !!t.placementId))
+  changes.push(...continuingClaims.filter(t => t.status === 'inProgress'))
+  evaluateEvents(s, changes, rng.next)
   const c = s.company
   c.crisisSinceDay = c.cash < 0 ? c.crisisSinceDay ?? day : null
   c.status = c.crisisSinceDay === null ? 'operating' :
     day - c.crisisSinceDay >= b.finance.crisisDays ? 'bankrupt' : 'crisis'
-  if (day % time.daysPerMonth) return
-  recruit(s, next)
-  const level = b.unlocks.level2
-  if (s.progression.level === 1 && s.employees.length >= level.employees && c.reputation >= level.reputation &&
-    c.cash >= office.expansionCost + monthlyExpenses(s, true) * level.postExpansionReserveMonths) {
-    s.progression.level = 2
-    s.progression.expansionUnlocked = true
+  if (!(day % time.daysPerMonth)) {
+    refreshCandidates(s, rng.next)
+    updateUnlocks(s)
   }
-  const top = b.unlocks.level3
-  const since = day - top.positiveCumulativeProfitMonths * time.daysPerMonth
-  if (since >= 0 && s.progression.level === 2 && s.employees.length >= top.employees &&
-    c.reputation >= top.reputation && profitSince(s, since) > 0) {
-    s.progression.level = 3
-    s.progression.specializationAchievement = true
-  }
+  s.rngState = rng.state
 }
 
 export function stepDay(state: GameState): GameState {
   if (!state.speed || state.company.status === 'bankrupt') return state
   const s = copy(state)
-  const day = s.gameDay + 1
-  const rng = createRng(s.rngState)
-  collectDue(s, day)
-  if (!(day % time.daysPerMonth)) payMonthly(s, day)
-  generateWork(s, day, rng.next)
-  const queue = queueTasks(s, day)
-  const plan = assignWork(s, queue, day)
-  const done: Task[] = []
-  progressWork(plan, day, t => done.push(t))
-  results(s, day, done, rng.next)
-  if ((day - 1) % time.daysPerMonth === 0) for (const e of s.employees) e.growthThisMonth = 0
-  updateStaff(s, plan, day)
-  for (const t of done) if (t.department === 'Claim') {
-    const client = s.clients.find(c => c.id === t.clientId)!
-    const rules = b.claims
-    const delta = rules.trustByMinQuality.find(([min]) => taskQuality(t) >= min)![1]
-    const late = Math.floor(Math.max(0, day - t.dueDay) / rules.penaltyIntervalDays)
-    client.trust = clamp(client.trust + delta - Math.min(rules.maxPenalty, late * rules.latePenalty))
-  }
-  decisions(s, day)
-  closeDay(s, day, rng.next)
-  s.gameDay = day
-  s.rngState = rng.state
+  advance(s)
   assertInvariants(s)
   return s
+}
+
+// Batch runs own one mutable snapshot. The same command and day reducers avoid copying years of history each tick.
+export function simulationSession(seed: number) {
+  let state = createInitialState(seed)
+  return {
+    get state() { return state },
+    send(cmd: GameCommand) { state = dispatch(state, cmd, false) },
+    tick() { if (state.speed && state.company.status !== 'bankrupt') advance(state) },
+  }
 }

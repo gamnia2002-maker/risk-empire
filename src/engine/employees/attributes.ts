@@ -5,7 +5,7 @@ export const attributes = ['BD', 'INS', 'NEG', 'ANA', 'REL', 'OPS', 'TEAM', 'LEA
 export const clamp = (n: number, min = 0, max = 100) => Math.min(max, Math.max(min, n))
 export const roundWU = (n: number) => Math.round(n * 100) / 100
 
-export function skill(e: Employee, role: keyof typeof balance.weights = e.department) {
+export function skill(e: Pick<Employee, 'attributes' | 'department'>, role: keyof typeof balance.weights = e.department) {
   return Object.entries(balance.weights[role]).reduce((sum, [a, w]) => sum + e.attributes[a as Attribute] * w, 0)
 }
 

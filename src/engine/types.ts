@@ -119,6 +119,7 @@ export type Task = TaskAssignment & {
   qualityModifier: number
   successModifier: number
   agreedFee?: Money
+  revenueBps?: BasisPoints
 } & (
   | { status: 'queued' | 'inProgress' }
   | { status: 'waiting'; reason: 'client' | 'insurer' | 'market' | 'documents' | 'delay'; reviewDay: number }
