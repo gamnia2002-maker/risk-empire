@@ -28,7 +28,7 @@ export function replayLedger(s: GameState) {
   check(records.size === s.receivables.length, 'Duplicate receivable')
   const balances = new Map<string, number>()
   const last = new Map<string, LedgerEntry>()
-  let cash: number = balance.initial.cash
+  let cash: number = s.company.difficulty === 'challenge' ? balance.challenge.cash : balance.initial.cash
   let rent: number = balance.finance.rent
   let top = 1
   const placed = new Set<string>()
@@ -123,6 +123,15 @@ export function replayLedger(s: GameState) {
 
 export function assertInvariants(s: GameState) {
   finite(s)
+  check(s.company.name.trim(), 'Empty company name')
+  check(['standard', 'challenge'].includes(s.company.difficulty), 'Invalid difficulty')
+  check(new Set(s.achievements.map(a => a.id)).size === s.achievements.length, 'Duplicate achievement')
+  check(new Set(s.annualReviews.map(r => r.year)).size === s.annualReviews.length, 'Duplicate annual review')
+  check(s.reviewLedgerStart <= s.ledger.length && s.zeroBacklogStreakDays <= s.gameDay, 'Invalid counters')
+  for (const r of s.annualReviews) {
+    check(r.year * balance.time.daysPerYear <= s.gameDay && r.netProfit === r.revenue - r.expenses &&
+      Object.values(r.departmentKpis).reduce((n, k) => n + k.headcount, 0) === r.headcount, 'Invalid annual review')
+  }
   const { unlockedFloors, headcountCap, expanded } = s.office
   check(unlockedFloors.length === s.office.floors.length && expanded === (unlockedFloors.length > 1) &&
     headcountCap === floors[unlockedFloors.at(-1)!].cap && unlockedFloors.every((n, i) => {

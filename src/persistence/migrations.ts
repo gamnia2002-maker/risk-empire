@@ -6,12 +6,19 @@ import { SCHEMA_VERSION, type GameState } from '../engine/types'
 
 export { SAVE_SCHEMA_VERSION } from '../engine/types'
 
+function upgradeV3(input: object) {
+  const old = input as GameState
+  return { ...input, schemaVersion: SCHEMA_VERSION, company: { ...old.company, difficulty: 'standard' },
+    achievements: [], annualReviews: [], reviewLedgerStart: 0, taskForceWins: 0, zeroBacklogStreakDays: 0 }
+}
+
 export function migrate(input: unknown): unknown {
   if (!input || typeof input !== 'object' || !('schemaVersion' in input)) throw new Error('Missing schema')
   if (input.schemaVersion === SCHEMA_VERSION) return input
   if (input.schemaVersion === 0 && Object.keys(input).length === 4 &&
     'saveId' in input && 'revision' in input && 'gameVersion' in input)
     return { ...createInitialState(1), ...input, schemaVersion: SCHEMA_VERSION }
+  if (input.schemaVersion === 3) return upgradeV3(input)
   if (input.schemaVersion !== 1 && input.schemaVersion !== 2) throw new Error('Unsupported save schema')
   // 舊版擴建將座位編到第 16 號，搬移座位時保留設備格位與原交易鍵。
   const old = input as unknown as GameState
@@ -23,8 +30,8 @@ export function migrate(input: unknown): unknown {
     floors: expanded ? [{ ...hq, seatIds: hq.seatIds.slice(0, floors[1].cap) },
       { id: 2, status: 'active', seatIds: upstairs, slotIds: [], departments: [...hq.departments] }]
       : [hq] }
-  return { annualBonusPolicy: 'market', lastBonusPolicy: null, ...input, office,
-    progression: { ...old.progression, level: 1 }, schemaVersion: SCHEMA_VERSION,
+  return upgradeV3({ annualBonusPolicy: 'market', lastBonusPolicy: null, ...input, office,
+    progression: { ...old.progression, level: 1 },
     employees: old.employees.map(e => {
       const original = employees.find(x => x.id === e.id && x.department === e.department)
       const defaults = original ? { specialty: original.specialty, specialtyProficiency: original.specialtyProficiency }
@@ -35,5 +42,5 @@ export function migrate(input: unknown): unknown {
     }),
     candidates: input.schemaVersion === 2 ? old.candidates : old.candidates.map(c => ({ ...training(c.attributes), ...c })),
     clients: input.schemaVersion === 2 ? old.clients : old.clients.map(c => Object.assign({ taskForce: [], renewalStrategy: null, riNegotiation: null }, c)),
-  }
+  })
 }

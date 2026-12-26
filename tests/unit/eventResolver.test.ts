@@ -95,7 +95,7 @@ for (const id of ids) for (const optionId of Object.keys(events[id].options) as 
       expect(result.policies).toEqual(s.policies)
     }
     assertInvariants(result)
-    validateSave({ ...result, schemaVersion: 3, gameVersion: '0.5.0', saveId: 'events', revision: 1 })
+    validateSave({ ...result, schemaVersion: 4, gameVersion: '0.5.0', saveId: 'events', revision: 1 })
   })
 }
 

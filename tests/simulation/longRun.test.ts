@@ -8,6 +8,7 @@ import { decide, manage, strategies, type Strategy } from './strategies'
 
 function auditor() {
   const prior = new Map<string, LedgerEntry>()
+  const achievements = new Set<string>()
   const choices = new Set<string>()
   const commissions = new Set<string>()
   let cash = 3000000
@@ -31,6 +32,12 @@ function auditor() {
       check(!choices.has(key), 'Repeated decision')
       choices.add(key)
     }
+    for (let i = achievements.size; i < s.achievements.length; i++) {
+      const { id } = s.achievements[i]!
+      check(!achievements.has(id), 'Repeated achievement')
+      achievements.add(id)
+    }
+    check(s.annualReviews.length === Math.floor(s.gameDay / 360), 'Missing or duplicate review')
     check(s.company.cash === cash && Number.isSafeInteger(cash), 'Daily cash mismatch')
     const floor = s.office.floors[0]
     check(s.employees.length <= s.office.headcountCap &&
@@ -59,7 +66,7 @@ function play(strategy: Strategy, seed: number) {
   let yearOne: number | null = null
   const decisions: number[] = []
   let previous = 0
-  for (let day = 1; day <= 720 && s.company.status !== 'bankrupt'; day++) {
+  for (let day = 1; day <= 1080 && s.company.status !== 'bankrupt'; day++) {
     if (day % 30 === 1) manage(run,strategy)
     run.tick()
     decide(run,strategy)
@@ -82,6 +89,7 @@ function play(strategy: Strategy, seed: number) {
   return { strategy, seed, days:s.gameDay, bankrupt, cash:s.company.cash, reputation:s.company.reputation,
     promotions:s.processedCommandIds.filter(id => id.startsWith('promote-')).length,
     floors:s.office.unlockedFloors.length, bonuses:s.ledger.filter(e => e.kind === 'annualBonus').length,
+    achievements:s.achievements.length, reviews:s.annualReviews.length,
     yearOne, clients:clients(), staff:s.employees.length, renewals:s.policies.filter(p => p.term > 1).length,
     matured:s.policies.filter(p => p.status === 'expired').length,
     wins:s.opportunities.filter(o => o.status === 'won').length, closed:s.opportunities.filter(o => o.status !== 'open').length,

@@ -6,6 +6,7 @@ import { applyCommand, createInitialState, stepDay } from '../engine/simulation'
 import type { GameCommand } from '../engine/commands'
 import type {
   Department,
+  GameOptions,
   GameState,
   SavePayload,
   Specialty,
@@ -183,21 +184,18 @@ export function dispatch(command: Command) {
   }
 }
 export function start(companyName?: string) {
+  if (companyName !== undefined) return startNewGame({ companyName })
+  if (!blocked()) enter()
+}
+
+export function startNewGame({ companyName = '風險帝國', difficulty = 'standard' }: GameOptions = {}) {
   if (blocked()) return
-  if (companyName !== undefined) {
-    if (!companyName.trim()) return notify('請輸入公司名稱')
-    if (
-      !dispatch({
-        type: 'startNewGame',
-        seed: crypto.getRandomValues(new Uint32Array(1))[0]!,
-        companyName: companyName.trim(),
-      })
-    )
-      return
-    clock.reset()
-  }
+  if (!companyName.trim()) return notify('請輸入公司名稱')
+  if (!dispatch({ type: 'startNewGame', seed: crypto.getRandomValues(new Uint32Array(1))[0]!,
+    companyName: companyName.trim(), difficulty })) return
+  clock.reset()
   enter()
-  if (companyName !== undefined) void save()
+  void save()
 }
 export function run() {
   void initialize()
