@@ -1,4 +1,5 @@
 import { balance as b } from '../data/balance'
+import { brokerageCommand } from './brokerage'
 import type { GameCommand } from './commands'
 import type { GameState, Task } from './types'
 import { createRng } from './rng'
@@ -46,7 +47,7 @@ export function createInitialState(seed: number): GameState {
   for (const { id, industry, size, trust, renewalInDays, commissionStatus } of initial.clients) {
     const policyId = 'P' + id.slice(1)
     const data = b.industries[industry]
-    s.clients.push({ id, name: id, industry, size, trust, status: 'active', activePolicyIds: [policyId] })
+    s.clients.push({ taskForce: [], renewalStrategy: null, riNegotiation: null, id, name: id, industry, size, trust, status: 'active', activePolicyIds: [policyId] })
     s.policies.push({ id: policyId, clientId: id, lines: [...data.lines], term: 1, premium: data.premium,
       commissionBps: data.commissionBps, startDay: renewalInDays - time.daysPerYear, expiryDay: renewalInDays,
       status: 'active', clientConfirmed: true, insurerConfirmed: true, operationConfirmed: true,
@@ -74,6 +75,9 @@ function command(s: GameState, cmd: GameCommand) {
       if (speed) s.resumeSpeed = speed
       break
     }
+    case 'assignSpecialty': case 'assignTaskForce': case 'setRenewalStrategy': case 'setRiNegotiation':
+      brokerageCommand(s, cmd)
+      break
     case 'setReducedMotion':
       check(typeof cmd.enabled === 'boolean', 'Invalid motion setting')
       s.settings.reducedMotion = cmd.enabled

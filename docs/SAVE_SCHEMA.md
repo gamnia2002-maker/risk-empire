@@ -1,6 +1,6 @@
-# 存檔契約 v1
+# 存檔契約 v2
 
-Phase A 定義格式，IndexedDB 與匯入流程依後續階段實作。
+新版存檔使用 `schemaVersion: 2`，寫入時標記遊戲版本 `0.3.0`。IndexedDB 儲存區結構維持第 1 版。
 
 ## 格式
 
@@ -14,7 +14,7 @@ IndexedDB 資料庫 `risk-empire` 版本 1。資料庫版本控制物件儲存�
 
 匯出單一 UTF-8 JSON 物件。欄位以 [SavePayload](../src/engine/types.ts) 為準，所有 GameState 欄位位於根層。
 
-- 識別與版本含 schemaVersion（1）、gameVersion、saveId、revision（非負安全整數，逐次遞增）。
+- 識別與版本含 schemaVersion（2）、gameVersion、saveId、revision（非負安全整數，逐次遞增）。
 - 模擬含 initialSeed、rngState、gameDay、nextSequence、speed、resumeSpeed、processedCommandIds、settings。
 - 營運含 company、departmentPriorities、employees、candidates、clients、opportunities、policies、placements、tasks、events、ledger、receivables、equipment、office、progression。
 - 保留候選人、事件目標、冷卻、優先佇列、選項與已抽樣效果。載入不重新抽樣。排除動畫、分頁鎖及系統時間。
@@ -32,3 +32,16 @@ IndexedDB 資料庫 `risk-empire` 版本 1。資料庫版本控制物件儲存�
 3. 檢查 ID 唯一性、跨表引用、有效方案與保單年度、座位與格位容量、任務進度及事件狀態。已決策事件不得回到待處理佇列。
 4. 重播追加式帳本，修正只能另記沖銷。檢查交易鍵唯一，至少涵蓋 `revenue:policyId:term:CE`、`revenue:placementId:RI`、`revenue:serviceId:FEE`、`collection:receivableId`、`payroll:employeeId:gameMonth`、`rent:officeId:gameMonth` 與 `purchase:commandId`。核對期末現金等於期初加實收減實付，期末應收等於期初加認列減收款及沖銷，並逐筆對應未結清餘額。
 5. 全部通過後才取得寫入權並以本機下一版號原子提交。任一步失敗均不得覆蓋現有存檔。
+
+## 第 2 版專業分支與客戶設定
+
+- 員工及候選人新增 `specialty` 與 `specialtyProficiency`，熟練度範圍為 0.8 至 1.3。員工專業必須符合[部門分支表](../src/data/specialties.ts)。改選分支後，熟練度從 0.8 起算。
+- 客戶的 `taskForce` 儲存跨部門小組成員編號。空陣列代表未指派，組成小組須有二至四個部門，每部門一人。離職或轉調時移除該成員，未滿兩人即解散。
+- `renewalStrategy` 與 `riNegotiation` 為客戶層級的持續設定，預設均為 `null`。前者在續保結算時套用，後者在臨時再保協商完成時套用。已認列的佣金不追溯調整。
+- 事件範本編號為 E01 至 E36。歷史事件沿用原本的效果與交易鍵。
+
+## 舊版遷移
+
+第 0 版範例只有版本、存檔識別碼與修訂號，沒有遊戲進度。讀取時保留原有識別資料，以種子 1 建立初始狀態。第 1 版依員工部門、原始編制及能力補上專業，候選人依能力分派，客戶預設未組隊且未指定策略。遷移不推進亂數、不重算帳本，也不重新抽取事件。
+
+主檔、備份與匯入檔均先在記憶體遷移，再執行完整驗證。讀取不增加修訂號，下一次儲存或匯入才依目的存檔的修訂號遞增。

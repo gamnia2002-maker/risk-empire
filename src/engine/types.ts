@@ -1,3 +1,7 @@
+import type { Specialty, renewalLabels, negotiationLabels } from '../data/specialties'
+export type { Specialty }
+export type RenewalStrategy = keyof typeof renewalLabels
+export type RiStance = keyof typeof negotiationLabels
 export type GameSpeed = 0 | 1 | 3
 export type Department = 'CE' | 'RI' | 'Claim' | 'Operation'
 export type Attribute = 'BD' | 'INS' | 'NEG' | 'ANA' | 'REL' | 'OPS' | 'TEAM' | 'LEAD'
@@ -10,6 +14,8 @@ export type Money = number // safe integer NT$
 export type BasisPoints = number // integer, 10_000 = 100%
 
 export interface Candidate {
+  specialty: Specialty
+  specialtyProficiency: number
   id: string
   name: string
   attributes: Record<Attribute, number>
@@ -30,6 +36,9 @@ export interface Employee extends Candidate {
 }
 
 export interface Client {
+  taskForce: string[]
+  renewalStrategy: RenewalStrategy | null
+  riNegotiation: RiStance | null
   id: string
   name: string
   industry: Industry
@@ -155,7 +164,7 @@ export type LedgerEntry = Readonly<{
 )>
 
 type Digit = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
-export type EventTemplateId = `E0${Digit}` | `E1${0 | Digit}` | `E2${0 | 1 | 2 | 3 | 4}`
+export type EventTemplateId = `E0${Digit}` | `E1${0 | Digit}` | `E2${0 | Digit}` | `E3${0 | 1 | 2 | 3 | 4 | 5 | 6}`
 export type EventOptionId = 'A' | 'B' | 'C'
 export type EventEffect =
   | { code: 'CASH' | 'REP' | 'RISK' | 'MKT' | 'CULT'; delta: number }
@@ -259,7 +268,7 @@ export interface GameState {
   settings: { reducedMotion: boolean; locale: 'zh-TW' }
 }
 
-export const SCHEMA_VERSION = 1
+export const SCHEMA_VERSION = 2
 export interface SavePayload extends GameState {
   schemaVersion: typeof SCHEMA_VERSION
   gameVersion: string

@@ -3,6 +3,9 @@ import { assertInvariants } from '../engine/invariants'
 import { check } from '../engine/economy/ledger'
 import { attributes, roundWU } from '../engine/employees/attributes'
 import type { SavePayload } from '../engine/types'
+import { SCHEMA_VERSION } from '../engine/types'
+import { events } from '../data/events'
+import { specialtyLabels, negotiationLabels, renewalLabels } from '../data/specialties'
 import { migrate } from './migrations'
 
 type Rule = (x: unknown) => boolean
@@ -33,8 +36,9 @@ const department = one(...departments)
 const industry = one(...Object.keys(b.industries))
 const lines = ['property', 'marine', 'liability', 'engineering']
 const ids = list(text)
-const template: Rule = x => typeof x === 'string' && /^E(0[1-9]|1[0-9]|2[0-4])$/.test(x)
-const candidate = { id: text, name: text, salary: pos, trait: nullable(one(...Object.keys(b.traits))),
+const template = one(...Object.keys(events))
+const candidate = { specialty: one(...Object.keys(specialtyLabels)), specialtyProficiency: between(0.8, 1.3),
+  id: text, name: text, salary: pos, trait: nullable(one(...Object.keys(b.traits))),
   attributes: shape(Object.fromEntries(attributes.map(a => [a, between(1, 100, true)]))) }
 const event = { eventInstanceId: text, templateId: template, caseId: nullable(text), major: bool,
   targetClientId: nullable(text), targetEmployeeIds: ids, targetDepartmentIds: list(department),
@@ -63,7 +67,7 @@ const expense = { sourceId: text }
 const slot: Rule = x => text(x) && /^(desk-[1-9]\d*|coffee-[12]|itSystem|meetingRoom|claimRoom)$/.test(String(x))
 const desk = { slotId: slot, employeeId: text }
 const schema = shape({
-  schemaVersion: one(1), gameVersion: text, saveId: text, revision: nat, initialSeed: uint, rngState: uint,
+  schemaVersion: one(SCHEMA_VERSION), gameVersion: text, saveId: text, revision: nat, initialSeed: uint, rngState: uint,
   gameDay: nat, nextSequence: pos, speed: one(0,1,3), resumeSpeed: one(1,3), processedCommandIds: ids,
   settings: shape({ reducedMotion: bool, locale: one('zh-TW') }),
   company: shape({ name: text, cash: between(-max,max,true), liabilities: nat, reputation: score,
@@ -74,6 +78,8 @@ const schema = shape({
   employees: list(shape({ ...candidate, department, hiredDay: nat, fatigue: score, morale: score, exp: between(0,max),
     growthThisMonth: between(0,b.staff.monthlyGrowthCap,true), forcedRestDay: nullable(nat), floorId: pos, seatId: text })),
   clients: list(shape({ id: text, name: text, industry, size: one(...Object.keys(b.sizes)), trust: score,
+    taskForce: ids, renewalStrategy: nullable(one(...Object.keys(renewalLabels))),
+    riNegotiation: nullable(one(...Object.keys(negotiationLabels))),
     activePolicyIds: ids, status: one('prospect','active','lost') })),
   opportunities: list(shape({ id: text, clientId: text, createdDay: nat, expiresDay: nat, status: one('open','won','lost','expired'),
     difficulty: between(...b.market.difficulty), quality: score, successModifier: between(-1,1) })),

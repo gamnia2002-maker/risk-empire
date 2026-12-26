@@ -1,4 +1,5 @@
 import { balance } from '../data/balance'
+import { supports, validTeam } from './brokerage'
 import { attributes } from './employees/attributes'
 import { cashDelta, check, rate } from './economy/ledger'
 import { revenueTerms, settlementKey } from './economy/receivables'
@@ -100,6 +101,10 @@ export function replayLedger(s: GameState) {
 
 export function assertInvariants(s: GameState) {
   finite(s)
+  for (const c of s.clients) check(validTeam(s, c.taskForce), 'Invalid task force')
+  for (const e of s.employees) check(supports(e.department, e.specialty), 'Invalid specialty')
+  for (const e of [...s.employees, ...s.candidates])
+    check(e.specialtyProficiency >= 0.8 && e.specialtyProficiency <= 1.3, 'Invalid proficiency')
   for (const e of [...s.employees, ...s.candidates]) for (const a of attributes) {
     const n = e.attributes[a]
     check(Number.isInteger(n) && n >= 1 && n <= 100, 'Invalid attribute')

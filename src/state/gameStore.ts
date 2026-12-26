@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { createClock } from '../engine/clock'
 import { applyCommand, createInitialState, stepDay } from '../engine/simulation'
 import type { GameCommand } from '../engine/commands'
-import type { GameState, SavePayload } from '../engine/types'
+import type { GameState, SavePayload, Specialty, RenewalStrategy, RiStance } from '../engine/types'
 import { createSaveManager } from '../persistence/saveManager'
 import { validateSave } from '../persistence/validation'
 import { navigate, notify, useUI } from './uiStore'
@@ -129,7 +129,22 @@ function commit(game: GameState) {
   )
     void save()
 }
+export const brokerage = {
+  assignSpecialty: (employeeId: string, specialty: Specialty) =>
+    dispatch({ type: 'assignSpecialty', employeeId, specialty }),
+  assignTaskForce: (clientId: string, employeeIds: string[]) =>
+    dispatch({ type: 'assignTaskForce', clientId, employeeIds }),
+  setRenewalStrategy: (clientId: string, strategy: RenewalStrategy) =>
+    dispatch({ type: 'setRenewalStrategy', clientId, strategy }),
+  setRiNegotiation: (clientId: string, stance: RiStance) =>
+    dispatch({ type: 'setRiNegotiation', clientId, stance }),
+}
 const errors: Record<string, string> = {
+  'Invalid specialty': '請選擇部門內的專業分支。',
+  'Invalid task force': '請選擇至少兩個部門，每個部門限一人，或清空小組。',
+  'Invalid renewal': '請確認客戶有有效保單及續保策略。',
+  'Invalid stance': '請確認臨分協商方式。',
+  'Unavailable client': '找不到客戶或客戶已流失。',
   'Insufficient cash': '現金不足。',
   'Cannot expand': '尚未符合擴建條件。',
   'Reassign workstation first': '請先將工作站轉交其他同仁。',

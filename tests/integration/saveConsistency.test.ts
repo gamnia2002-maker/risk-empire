@@ -26,7 +26,7 @@ test('schema, references, ledger and version failures leave the previous revisio
   const m = createSaveManager('a',memoryDatabase())
   const p = await m.save(run(31))
   const json = await m.exportJson()
-  for (const bad of [legacy, { ...p,schemaVersion:2 }, { ...p,rngState:-1 }, { ...p,tasks: [{}] },
+  for (const bad of [{ ...legacy,revision:-1 }, { ...p,schemaVersion:3 }, { ...p,rngState:-1 }, { ...p,tasks: [{}] },
     { ...p,employees:[...p.employees,p.employees[0]] }, { ...p,clients:[] }, { ...p,ledger:[] },
     { ...p,company:{...p.company,cash:10} }, { ...p,settings:null }]) {
     await expect(m.importJson(JSON.stringify(bad))).rejects.toThrow()
@@ -85,4 +85,46 @@ test('monthly snapshots remain loadable through a year or bankruptcy', async () 
     }
   }
   await manager.close()
+})
+
+test('metadata-only v0 and v1 in-progress slots migrate before loading or exporting', async () => {
+  const db = memoryDatabase()
+  const m = createSaveManager('legacy',db)
+  const initial = await m.importJson(JSON.stringify(legacy))
+  expect(initial.schemaVersion).toBe(2)
+  expect(await m.load()).toEqual(createInitialState(1))
+  await m.close()
+  const state = run(31)
+  const v1 = { ...state, schemaVersion:1, gameVersion:'0.1.0', saveId:'prior', revision:7,
+    employees:state.employees.map(({ specialty, specialtyProficiency, ...e }) => e),
+    candidates:state.candidates.map(({ specialty, specialtyProficiency, ...e }) => e),
+    clients:state.clients.map(({ taskForce, renewalStrategy, riNegotiation, ...c }) => c) }
+  await db.transact('prior', slot => { Object.assign(slot, { current:v1 }) })
+  const prior = createSaveManager('prior',db)
+  expect(await prior.load()).toEqual(state)
+  expect(JSON.parse(await prior.exportJson())).toMatchObject({ schemaVersion:2, revision:7 })
+  const imported = await prior.importJson(JSON.stringify(v1))
+  expect(imported.revision).toBe(8)
+  expect(await prior.load()).toEqual(state)
+  await prior.close()
+})
+
+test('brokerage instructions round-trip and malformed teams or proficiency are rejected', async () => {
+  const m = createSaveManager('team',memoryDatabase())
+  let s = applyCommand(createInitialState(42), { type:'assignTaskForce', commandId:'team',
+    clientId:'C001', employeeIds:['S001','S003'] })
+  s = applyCommand(s, { type:'setRenewalStrategy', commandId:'renew', clientId:'C001', strategy:'defend_price' })
+  s = applyCommand(s, { type:'setRiNegotiation', commandId:'market', clientId:s.opportunities[0]!.clientId,
+    stance:'capacity_push' })
+  const saved = await m.save(s)
+  expect(await m.load()).toEqual(s)
+  for (const patch of [{ specialty:'policy_audit' }, { specialtyProficiency:1.4 }, { specialty:undefined }]) {
+    const invalid = structuredClone(saved)
+    Object.assign(invalid.employees[0]!,patch)
+    await expect(m.importJson(JSON.stringify(invalid))).rejects.toThrow()
+  }
+  saved.clients[0]!.taskForce = ['S001','unknown']
+  await expect(m.importJson(JSON.stringify(saved))).rejects.toThrow()
+  expect(await m.load()).toEqual(s)
+  await m.close()
 })

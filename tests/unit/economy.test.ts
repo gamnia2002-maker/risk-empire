@@ -31,7 +31,12 @@ test('only completed consulting work earns a fee and claims never create expense
   enqueue(s,'Claim','ordinaryClaim','C001',2,0,15)
   const source = { kind:'fee', serviceId:task.id } as const
   expect(() => recognizeRevenue(s,source)).toThrow()
-  for (let i = 0; i < 10; i++) s = stepDay(s)
+  for (let i = 0; i < 10; i++) {
+    s = stepDay(s)
+    const request = s.events.pending.find(e => e.templateId === 'E18')
+    if (request) s = applyCommand(s, { type:'resolveEvent', commandId:request.eventInstanceId,
+      eventInstanceId:request.eventInstanceId, optionId:'A' })
+  }
   expect(s.tasks[1]?.status).toBe('completed')
   expect(recognizeRevenue(s,source)).toBe(false)
   expect(s.ledger.map(e => e.transactionKey)).toEqual(['revenue:' + task.id + ':FEE'])
