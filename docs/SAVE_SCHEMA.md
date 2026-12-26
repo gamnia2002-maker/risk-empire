@@ -1,6 +1,6 @@
-# 存檔契約 v2
+# 存檔契約 v3
 
-新版存檔使用 `schemaVersion: 2`，寫入時標記遊戲版本 `0.3.0`。IndexedDB 儲存區結構維持第 1 版。
+新版存檔使用 `schemaVersion: 3`，寫入時標記遊戲版本 `0.5.0`。IndexedDB 儲存區結構維持第 1 版。
 
 ## 格式
 
@@ -14,7 +14,7 @@ IndexedDB 資料庫 `risk-empire` 版本 1。資料庫版本控制物件儲存�
 
 匯出單一 UTF-8 JSON 物件。欄位以 [SavePayload](../src/engine/types.ts) 為準，所有 GameState 欄位位於根層。
 
-- 識別與版本含 schemaVersion（2）、gameVersion、saveId、revision（非負安全整數，逐次遞增）。
+- 識別與版本含 schemaVersion（3）、gameVersion、saveId、revision（非負安全整數，逐次遞增）。
 - 模擬含 initialSeed、rngState、gameDay、nextSequence、speed、resumeSpeed、processedCommandIds、settings。
 - 營運含 company、departmentPriorities、employees、candidates、clients、opportunities、policies、placements、tasks、events、ledger、receivables、equipment、office、progression。
 - 保留候選人、事件目標、冷卻、優先佇列、選項與已抽樣效果。載入不重新抽樣。排除動畫、分頁鎖及系統時間。
@@ -40,8 +40,18 @@ IndexedDB 資料庫 `risk-empire` 版本 1。資料庫版本控制物件儲存�
 - `renewalStrategy` 與 `riNegotiation` 為客戶層級的持續設定，預設均為 `null`。前者在續保結算時套用，後者在臨時再保協商完成時套用。已認列的佣金不追溯調整。
 - 事件範本編號為 E01 至 E36。歷史事件沿用原本的效果與交易鍵。
 
+## 第 3 版樓層、職涯與年終獎金
+
+- `office.unlockedFloors` 由 1F 依序增加，`headcountCap` 是全公司人數上限。各層座位編號依序為 1 至 8、9 至 16、17 至 32、33 至 60。員工的 `floorId` 與 `seatId` 必須相符，座位不得重複。
+- 擴建以 `floor_expand_${floor}` 記帳。月租按入帳當時已開放的樓層累加。純外觀家具存入 `office.decor`，每層每款限購一次，交易鍵為 `decor_${decorId}_f${floor}`。原有六種功能設備仍使用 `equipment`。
+- `rank` 依序為助理、專員、資深專員、經理、協理、部門主管。`experience` 按已完成任務的實際貢獻累計，與能力成長消耗的 `exp` 分開計算。主管職級須另行任命才會設定 `isDepartmentHead`，每部門至多一人。師徒配對依現職與部門即時計算。
+- `progression.level` 依人數、聲譽、現金及在任主管數同時判定，範圍為 1 至 5。原有擴建資格與專業成就旗標獨立保留。
+- `annualBonusPolicy` 預設為市場標準。每年第 12 個月月底依當月薪資總額發放，交易鍵為 `annual_bonus_y${year}`。`lastBonusPolicy` 在首次發放前為 `null`，之後依最近實發政策調整挖角與慰留事件權重。事件編號擴充至 E42。
+
 ## 舊版遷移
 
 第 0 版範例只有版本、存檔識別碼與修訂號，沒有遊戲進度。讀取時保留原有識別資料，以種子 1 建立初始狀態。第 1 版依員工部門、原始編制及能力補上專業，候選人依能力分派，客戶預設未組隊且未指定策略。遷移不推進亂數、不重算帳本，也不重新抽取事件。
+
+第 1、2 版員工以助理起步，保留原有能力與薪資，將剩餘的 `exp` 複製為職涯經驗初值。原版沒有主管任命紀錄，公司等級從第 1 級重新評估。已擴建的總部拆為兩層，原第 9 至 16 席移至 2F，沿用舊版擴建交易鍵，不重複扣款。既有年度不追補獎金。
 
 主檔、備份與匯入檔均先在記憶體遷移，再執行完整驗證。讀取不增加修訂號，下一次儲存或匯入才依目的存檔的修訂號遞增。

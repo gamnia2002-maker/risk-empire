@@ -38,9 +38,10 @@ test('expansion requires an unlock and three months of post-expansion reserves',
   }
   s.company.reputation = 55
   updateUnlocks(s)
-  expect(s.progression.level).toBe(2)
+  expect(s.progression.expansionUnlocked).toBe(true)
+  expect(s.progression.level).toBe(1)
   s = expand()
-  expect(s.office.floors[0].seatIds).toHaveLength(16)
+  expect(s.office.floors.flatMap(f => f.seatIds)).toHaveLength(16)
   expect(s.office.floors[0].slotIds).toContain('desk-16')
   expect(expand()).toBe(s)
   expect(() => applyCommand(s, { type:'expandOffice', floorId:1, commandId:'again' })).toThrow()

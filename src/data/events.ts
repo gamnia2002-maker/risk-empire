@@ -3,7 +3,7 @@ import type { Department, EventEffect, EventTemplateId } from '../engine/types'
 export type Trigger = 'fab' | 'largeRenewal' | 'audit' | 'semiconductor' | 'logistics' | 'renewables' | 'manufacturing' | 'proposal' |
   'renewal' | 'beforeExpiry' | 'serviceBacklog' | 'loyal' | 'placement' | 'riskReview' | 'riStaff' |
   'cargo' | 'fire' | 'solar' | 'marine' | 'claim' | 'riOverload' | 'claimBacklog' | 'jointWin' |
-  'overworked' | 'documents' | 'raise'
+  'overworked' | 'documents' | 'raise' | 'poaching' | 'retention' | 'headOffer' | 'yearEnd' | 'multiFloor' | 'crowded'
 type Target = Department | 'otherCE' | 'consulting' | 'deadline'
 export type EffectSpec = [EventEffect['code'], number, number?, Target?]
 export interface Choice { label: string; effects: EffectSpec[] }
@@ -114,4 +114,16 @@ export const events: Record<EventTemplateId, Template> = {
     option('逐項說明服務與報酬', work('CE', 4), ['TR', 4]), option('提供書面摘要', ['TR', 1])),
   E36: define('續保與新案爭用訪廠人力', 'renewal',
     option('優先安排續保訪廠', ['FAT', 2, 2, 'CE'], ['PP', 2]), option('改採視訊會議', ['TR', -2])),
+  E37: define('競業挖角資深同仁', 'poaching',
+    option('發放留任獎金', ['CASH', -18000], ['MOR', 6]), option('安排職涯面談', ['MOR', -4]), 'management'),
+  E38: define('同仁提出離職，主管爭取慰留', 'retention',
+    option('安排有薪休假', ['restDays', 1], ['MOR', 8]), option('維持原排班', ['MOR', -5]), 'management'),
+  E39: define('同業高薪挖角核心主管', 'headOffer',
+    option('調薪留才', ['salaryBps', 500], ['MOR', 10]), option('啟動接班計畫', ['MOR', -9], ['RISK', 3]), 'management'),
+  E40: define('年終獎金評核標準引發爭議', 'yearEnd',
+    option('委託外部薪酬調查', ['CASH', -12000], ['CULT', 3]), option('沿用原評核方式', ['MOR', -3]), 'management'),
+  E41: define('跨樓層交接頻頻漏件', 'multiFloor',
+    option('增設文件收發站', ['CASH', -15000], ['RISK', -3]), option('改由同仁輪值', ['FAT', 5]), 'management'),
+  E42: define('座位已滿，擴建前如何接待客戶？', 'crowded',
+    option('短租會議室', ['CASH', -8000], ['REP', 1]), option('分時接待', ['FAT', 3]), 'management'),
 }

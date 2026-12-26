@@ -33,7 +33,9 @@ function auditor() {
     }
     check(s.company.cash === cash && Number.isSafeInteger(cash), 'Daily cash mismatch')
     const floor = s.office.floors[0]
-    check(s.employees.length <= floor.seatIds.length && new Set(s.employees.map(e => e.seatId)).size === s.employees.length &&
+    check(s.employees.length <= s.office.headcountCap &&
+      s.employees.every(e => s.office.floors[e.floorId - 1]?.seatIds.includes(e.seatId)) &&
+      new Set(s.employees.map(e => e.seatId)).size === s.employees.length &&
       s.equipment.every(i => floor.slotIds.includes(i.slotId)) &&
       new Set(s.equipment.map(i => i.slotId)).size === s.equipment.length, 'Capacity exceeded')
     for (const c of s.clients) check(c.trust >= 0 && c.trust <= 100 &&
@@ -78,6 +80,8 @@ function play(strategy: Strategy, seed: number) {
   }
   const backlog = s.tasks.filter(t => !('closedDay' in t))
   return { strategy, seed, days:s.gameDay, bankrupt, cash:s.company.cash, reputation:s.company.reputation,
+    promotions:s.processedCommandIds.filter(id => id.startsWith('promote-')).length,
+    floors:s.office.unlockedFloors.length, bonuses:s.ledger.filter(e => e.kind === 'annualBonus').length,
     yearOne, clients:clients(), staff:s.employees.length, renewals:s.policies.filter(p => p.term > 1).length,
     matured:s.policies.filter(p => p.status === 'expired').length,
     wins:s.opportunities.filter(o => o.status === 'won').length, closed:s.opportunities.filter(o => o.status !== 'open').length,
@@ -122,8 +126,8 @@ test('300 runs reconcile cash daily with no invariant failures or duplicate comm
     }
     const [min, max] = survival[row.strategy]
     within('survival', 100 - row.bankruptPct, min, max)
-    within('conversion', row.newPct, 40, 75)
-    within('renewal', row.renewalPct, 65, 90)
+    within('conversion', row.newPct, row.strategy === 'conservative' ? 44 : 40, 75)
+    within('renewal', row.renewalPct, 70, 90)
     within('oldest open task', row.oldest, 0, 90)
     if (row.strategy === 'balanced') {
       within('month-12 clients', row.clients12, 15, 30)

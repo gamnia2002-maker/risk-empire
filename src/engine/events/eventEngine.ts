@@ -1,3 +1,5 @@
+import { bonusPolicies } from '../../data/career'
+import { rankIndex } from '../employees/career'
 import { events } from '../../data/events'
 import { balance as b } from '../../data/balance'
 import type { Client, Department, Employee, EventTemplateId, GameState, PendingEvent, Task } from '../types'
@@ -47,6 +49,12 @@ function matches(s: GameState, id: EventTemplateId, { task: t, client: c, employ
       s.placements.some(x => x.id === t.placementId && x.status === 'confirmed' && x.operationConfirmed)
     case 'overworked': return e && e.fatigue >= rules.overworkFatigue
     case 'documents': return open && (t.type === 'correction' || t.department === 'Operation' && t.dueDay <= s.gameDay)
+    case 'poaching': return e && rankIndex(e) >= 2
+    case 'retention': return e && e.morale < 50
+    case 'headOffer': return e?.isDepartmentHead
+    case 'yearEnd': return e && s.gameDay % b.time.daysPerYear > b.time.daysPerYear - b.time.daysPerMonth
+    case 'multiFloor': return e && s.office.expanded
+    case 'crowded': return e && s.employees.length === s.office.headcountCap
     case 'raise': return e && eligibleRaise(e)
   }
 }
@@ -56,7 +64,8 @@ function targetFor(s: GameState, id: EventTemplateId, tasks: Task[]): Target | u
     const client = s.clients.find(client => matches(s, id, { client }))
     return client && { client }
   }
-  if (id === 'E12' || id === 'E19' || id === 'E22' || id === 'E24') {
+  if (['riStaff', 'riOverload', 'overworked', 'raise', 'poaching', 'retention', 'headOffer',
+    'yearEnd', 'multiFloor', 'crowded'].includes(events[id].trigger)) {
     const employee = s.employees.find(employee => matches(s, id, { employee }))
     return employee && { employee }
   }
@@ -135,7 +144,8 @@ export function evaluateEvents(s: GameState, changes: Task[], next: () => number
     const target = targetFor(s, id, spec.source === 'management' ? s.tasks :
       id === 'E18' ? changes.filter(t => t.createdDay < s.gameDay) : changes)
     if (!target) continue
-    const weight = ['E19', 'E20', 'E21', 'E23'].includes(id) ?
+    const weight = ['poaching', 'retention', 'headOffer'].includes(spec.trigger) ?
+      bonusPolicies[s.lastBonusPolicy ?? 'market'].poaching : ['E19', 'E20', 'E21', 'E23'].includes(id) ?
       Math.min(...departments(id, target).map(d => teamEffects(s.employees, d).friction)) : rules.defaultWeight
     candidates.push({ id, target, weight })
   }

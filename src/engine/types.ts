@@ -1,3 +1,5 @@
+import type { Rank, BonusPolicy } from '../data/career'
+import type { Floor, DecorId } from '../data/office'
 import type { Specialty, renewalLabels, negotiationLabels } from '../data/specialties'
 export type { Specialty }
 export type RenewalStrategy = keyof typeof renewalLabels
@@ -28,6 +30,9 @@ export interface Employee extends Candidate {
   hiredDay: number
   fatigue: number
   morale: number
+  rank: Rank
+  experience: number
+  isDepartmentHead: boolean
   exp: number
   growthThisMonth: number
   forcedRestDay: number | null
@@ -159,12 +164,12 @@ export type LedgerEntry = Readonly<{
 } & (
   | { kind: 'revenue' | 'collection' | 'writeOff'; receivableId: string }
   | { kind: 'payroll' | 'personnelCost' | 'rent' | 'overhead' | 'maintenance'
-      | 'recruitment' | 'equipment' | 'expansion' | 'eventExpense' | 'eventIncome'; sourceId: string }
+      | 'recruitment' | 'equipment' | 'floorExpansion' | 'decor' | 'annualBonus' | 'expansion' | 'eventExpense' | 'eventIncome'; sourceId: string }
   | { kind: 'reversal'; reversesKey: string }
 )>
 
 type Digit = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
-export type EventTemplateId = `E0${Digit}` | `E1${0 | Digit}` | `E2${0 | Digit}` | `E3${0 | 1 | 2 | 3 | 4 | 5 | 6}`
+export type EventTemplateId = `E0${Digit}` | `E1${0 | Digit}` | `E2${0 | Digit}` | `E3${0 | Digit}` | `E4${0 | 1 | 2}`
 export type EventOptionId = 'A' | 'B' | 'C'
 export type EventEffect =
   | { code: 'CASH' | 'REP' | 'RISK' | 'MKT' | 'CULT'; delta: number }
@@ -216,7 +221,7 @@ export interface OfficeFloor {
   departments: Department[]
 }
 export interface UnlockState {
-  level: 1 | 2 | 3
+  level: 1 | 2 | 3 | 4 | 5
   expansionUnlocked: boolean
   specializationAchievement: boolean
   branches: { department: Department; focus: Industry | PolicyLine; floorId: number }[]
@@ -258,7 +263,12 @@ export interface GameState {
   ledger: readonly LedgerEntry[]
   receivables: Receivable[]
   equipment: Equipment[]
+  annualBonusPolicy: BonusPolicy
+  lastBonusPolicy: BonusPolicy | null
   office: {
+    unlockedFloors: Floor[]
+    headcountCap: number
+    decor: { decorId: DecorId; floor: Floor }[]
     id: string
     expanded: boolean
     floors: [OfficeFloor & { id: 1; status: 'active' }, ...OfficeFloor[]]
@@ -268,7 +278,8 @@ export interface GameState {
   settings: { reducedMotion: boolean; locale: 'zh-TW' }
 }
 
-export const SCHEMA_VERSION = 2
+export const SAVE_SCHEMA_VERSION = 3
+export const SCHEMA_VERSION = SAVE_SCHEMA_VERSION
 export interface SavePayload extends GameState {
   schemaVersion: typeof SCHEMA_VERSION
   gameVersion: string
