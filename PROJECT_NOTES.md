@@ -1,8 +1,8 @@
 # PROJECT_NOTES.md：RISK EMPIRE｜風險帝國
 
 最後更新：2026-12-27（UTC+8）
-當前分支：`feat/v0.1-mvp`
-狀態：v0.1 MVP Phase A 至 F 全數開發與驗收完成（PR #1 已轉為 Ready for Review，待核准合併，嚴禁私自合併 main）
+當前分支：`main`
+狀態：v0.1 MVP（PR #1）已核准合併至 `main` 並部署至 GitHub Pages（`https://gamnia2002-maker.github.io/risk-empire/`）
 
 ## 1. 專案定位與不可違背鐵律
 ・遊戲名稱：《RISK EMPIRE｜風險帝國》
@@ -63,3 +63,7 @@
 ・Claude Code 本機尚未重新登入，待 Gary 登入後可決定是否補跑獨立 worktree 審查。
 ・Playwright WebKit 僅能模擬版面與互動，仍待 Gary 於 iPhone Safari 實機體驗操作手感與 30 FPS 效能表現。
 ・PR #1 尚未合併至 `main`，亦未部署至 GitHub Pages，靜候正式核准。
+
+## v0.1 上線紀錄（2026-12-27 UTC+8）
+・PR #1（`feat/v0.1-mvp`）已獲核准並合併至 `main`。
+・GitHub Pages 正式站：`https://gamnia2002-maker.github.io/risk-empire/`（由 `.github/workflows/deploy-pages.yml` 自動建置部署）。
