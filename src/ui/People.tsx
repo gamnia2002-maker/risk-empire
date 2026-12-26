@@ -4,7 +4,8 @@ import { balance } from '../data/balance'
 import { rate } from '../engine/economy/ledger'
 import type { Candidate, Department, Employee, GameState, Priority } from '../engine/types'
 import { attributes, departments, departmentIds, money, person, tasks, traits } from '../i18n/zh-TW'
-import { dispatch } from '../state/gameStore'
+import { specialties, specialtyLabels, type Specialty } from '../data/specialties'
+import { brokerage, dispatch } from '../state/gameStore'
 import { navigate, notify } from '../state/uiStore'
 
 const trait = (e: Candidate) => (e.trait ? traits[e.trait].name : '無特殊特質')
@@ -67,6 +68,13 @@ function Recruit({ candidate: c, full }: { candidate: Candidate; full: boolean }
     </article>
   )
 }
+function Focus({ employee: e }: { employee: Employee }) {
+  return (
+    <small className="focus">
+      {specialtyLabels[e.specialty]} · 熟練度 {Math.round(e.specialtyProficiency * 100)}%
+    </small>
+  )
+}
 function Member({ employee: e }: { employee: Employee }) {
   return (
     <button className="member" onClick={() => navigate('office', e.id)}>
@@ -76,6 +84,7 @@ function Member({ employee: e }: { employee: Employee }) {
         <small>
           {departments[e.department]} ・ {trait(e)}
         </small>
+        <Focus employee={e} />
       </span>
       <span>士氣 {Math.round(e.morale)}</span>
       <ChevronRight size={16} />
@@ -105,6 +114,24 @@ export function Inspector({ game: s, employee: e }: { game: GameState; employee:
         {trait(e)}
         <span>月薪 {money(e.salary)}</span>
       </div>
+      <h3>專業分組</h3>
+      <Focus employee={e} />
+      <label className="row">
+        專業小組
+        <select
+          value={e.specialty}
+          onChange={(event) =>
+            brokerage.assignSpecialty(e.id, event.target.value as Specialty) && notify('已調整專業小組')
+          }
+        >
+          {specialties[e.department].map((id) => (
+            <option key={id} value={id}>
+              {specialtyLabels[id]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p>改派其他小組後，熟練度會重設為 80%。</p>
       <h3>工作狀態</h3>
       <div className="row">
         士氣 {Math.round(e.morale)}
@@ -126,7 +153,10 @@ export function Inspector({ game: s, employee: e }: { game: GameState; employee:
       <button
         className="danger"
         onClick={() => {
-          if (confirm('確定要解聘' + person(e) + '嗎？') && dispatch({ type: 'fireEmployee', employeeId: e.id }))
+          if (
+            confirm('確定要解聘' + person(e) + '嗎？') &&
+            dispatch({ type: 'fireEmployee', employeeId: e.id })
+          )
             navigate()
         }}
       >

@@ -1,19 +1,24 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import type { Department, GameState } from '../engine/types'
+import type { Daylight } from './daylight'
 import type { OfficeScene } from './OfficeScene'
 
 export interface OfficeProps {
   state: Readonly<GameState>
+  mode?: Daylight
+  selectEquipment?: (id: string | null) => void
   selectedEmployeeId?: string | null
   selectedDepartment?: Department | null
   selectEmployee?: (id: string) => void
   selectDepartment?: (department: Department) => void
-  ref?: Ref<Pick<OfficeScene, 'syncState' | 'snapshot'>>
+  ref?: Ref<Pick<OfficeScene, 'syncState' | 'snapshot' | 'recenter'>>
 }
 
 export function OfficeCanvas({
   state,
   ref,
+  mode,
+  selectEquipment,
   selectedEmployeeId = null,
   selectedDepartment = null,
   selectEmployee,
@@ -21,15 +26,24 @@ export function OfficeCanvas({
 }: OfficeProps) {
   const host = useRef<HTMLDivElement>(null)
   const scene = useRef<OfficeScene | null>(null)
-  const latest = useRef({ state, selectedEmployeeId, selectedDepartment, selectEmployee, selectDepartment })
+  const latest = useRef({
+    state,
+    mode,
+    selectEquipment,
+    selectedEmployeeId,
+    selectedDepartment,
+    selectEmployee,
+    selectDepartment,
+  })
   const [failed, setFailed] = useState(false)
   useImperativeHandle(
     ref,
     () => ({
-      syncState(s) {
+      syncState(s, light = latest.current.mode) {
         latest.current.state = s
-        scene.current?.syncState(s)
+        scene.current?.syncState(s, light)
       },
+      recenter: () => scene.current?.recenter(),
       snapshot: () => scene.current?.snapshot() ?? [],
     }),
     [],
@@ -37,13 +51,15 @@ export function OfficeCanvas({
   useEffect(() => {
     Object.assign(latest.current, { selectedEmployeeId, selectedDepartment })
     scene.current?.select(selectedEmployeeId, selectedDepartment)
+    latest.current.selectEquipment = selectEquipment
     latest.current.selectEmployee = selectEmployee
     latest.current.selectDepartment = selectDepartment
-  }, [selectEmployee, selectDepartment, selectedEmployeeId, selectedDepartment])
+  }, [selectEquipment, selectEmployee, selectDepartment, selectedEmployeeId, selectedDepartment])
   useEffect(() => {
     latest.current.state = state
-    scene.current?.syncState(state)
-  }, [state])
+    latest.current.mode = mode
+    scene.current?.syncState(state, mode)
+  }, [state, mode])
   useEffect(() => {
     let disposed = false
     async function mount() {
@@ -52,12 +68,13 @@ export function OfficeCanvas({
       const view = new OfficeScene(
         (id) => latest.current.selectEmployee?.(id),
         (department) => latest.current.selectDepartment?.(department),
+        (id) => latest.current.selectEquipment?.(id),
       )
       await view.init()
       if (disposed) return view.destroy()
       scene.current = view
       view.select(latest.current.selectedEmployeeId, latest.current.selectedDepartment)
-      view.attach(host.current!, latest.current.state)
+      view.attach(host.current!, latest.current.state, latest.current.mode)
     }
     void mount().catch((error) => {
       if (!disposed) {

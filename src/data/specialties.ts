@@ -15,7 +15,7 @@ export const specialties = {
 export type Specialty = typeof specialties[Department][number]
 export const specialtyLabels: Record<Specialty, string> = {
   semiconductor: '半導體高科技', marine_logistics: '海運物流', renewable_energy: '再生能源',
-  industrial_mfg: '工業製造', pd_bi: 'PD/BI財產與營業中斷', marine_stp: '水險與STP',
+  industrial_mfg: '工業製造', pd_bi: '財產與營業中斷', marine_stp: '水險與存貨運輸統保',
   engineering: '工程險', liability: '責任險', major_complex: '重大複雜理賠',
   policy_audit: '保單核對', accounting: '帳務結算', admin_support: '行政支援',
 }

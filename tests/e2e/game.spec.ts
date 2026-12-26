@@ -4,7 +4,31 @@ import { triggerEvent } from '../../src/engine/events/eventEngine'
 import { enqueue } from '../../src/engine/tasks/taskMachine'
 import { SCHEMA_VERSION } from '../../src/engine/types'
 
+import { equipment } from '../../src/data/equipment'
+import { equipmentSlots } from '../../src/renderer/officeGrid'
+import { project } from '../../src/renderer/isometric'
+
+const errors = new WeakMap<Page, string[]>()
+test.afterEach(async ({ page }) => {
+  expect(errors.get(page)).toEqual([])
+})
+
 async function fits(page: Page) {
+  await page.locator('aside').evaluateAll(async (sheets) => {
+    await Promise.all(sheets.flatMap(sheet => sheet.getAnimations().map(animation => animation.finished)))
+  })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  if (page.viewportSize()!.width < 768) {
+    expect(
+      await page
+        .locator('button:visible,select:visible,input:visible,summary:visible')
+        .evaluateAll((nodes) =>
+          nodes
+            .filter((n) => n.getBoundingClientRect().width < 44 || n.getBoundingClientRect().height < 44)
+            .map((n) => n.outerHTML),
+        ),
+    ).toEqual([])
+  }
   expect(
     await page.evaluate(() =>
       [document.documentElement, ...document.querySelectorAll('aside,.hud,nav,dialog')].every(
@@ -14,6 +38,12 @@ async function fits(page: Page) {
   ).toBe(true)
 }
 test.beforeEach(async ({ page }) => {
+  const messages: string[] = []
+  errors.set(page, messages)
+  page.on('pageerror', (error) => messages.push(error.message))
+  page.on('console', (message) => {
+    if (message.type() === 'error') messages.push(message.text())
+  })
   await page.goto('./')
   await page.getByLabel('公司名稱').fill('海岳保經')
   await page.getByText('開始經營').click()
@@ -84,13 +114,13 @@ test('拒絕無效存檔，匯入重大理賠並完成決策', async ({ page }) 
   await expect(page.getByText('暫停', { exact: true })).toHaveAttribute('aria-pressed', 'true')
   await page.locator('dialog button').last().click()
   await expect(page.locator('dialog')).toHaveCount(0)
-  await expect(page.getByText('1x')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByText('1 倍', { exact: true })).toHaveAttribute('aria-pressed', 'true')
   await page.getByText('事件', { exact: true }).click()
   await expect(page.getByText(/依現有案件順序處理/)).toBeVisible()
 })
 
 test('快速推進、手動儲存與下載', async ({ page }) => {
-  await page.getByText('3x').click()
+  await page.getByText('3 倍', { exact: true }).click()
   await expect(
     page
       .locator('dialog')
@@ -111,4 +141,89 @@ test('快速推進、手動儲存與下載', async ({ page }) => {
   expect(payload.gameDay).toBeGreaterThan(0)
   expect(payload.settings.reducedMotion).toBe(true)
   expect(payload.speed).toBe(0)
+})
+
+test('切換光影、移動鏡頭與檢視六種設備', async ({ page, isMobile }) => {
+  const light = page.locator('.daylight')
+  const canvas = page.locator('canvas')
+  await expect(light).toHaveText('自動 · 清晨')
+  await light.click()
+  await expect(light).toHaveText('清晨')
+  const box = (await canvas.boundingBox())!
+  const cx = box.x + box.width / 2,
+    cy = box.y + box.height / 2
+  const floor = () => page.screenshot({ clip: { x: cx - 70, y: cy - 70, width: 140, height: 140 } })
+  const morning = await floor()
+  await light.click()
+  await expect(light).toHaveText('午後')
+  await light.click()
+  await expect(light).toHaveText('夜間')
+  await expect.poll(async () => morning.equals(await floor())).toBe(false)
+  await light.click()
+  await expect(light).toHaveText('自動 · 清晨')
+  await page.locator('.furnish').click()
+  for (const spec of Object.values(equipment)) {
+    const article = page.locator('article').filter({ hasText: spec.name })
+    await article.getByRole('button', { name: '購買' }).click()
+    await expect(article).toContainText('已購置 × 1')
+  }
+  await fits(page)
+  await page.getByLabel('關閉').click()
+  const scale = Math.min(box.width / 1296, box.height / 784) * (isMobile ? 1.65 : 1)
+  const reset = page.getByLabel('一鍵置中')
+  async function drag(dx: number) {
+    await page.mouse.move(cx, cy)
+    await page.mouse.down()
+    await page.mouse.move(cx + dx, cy, { steps: 5 })
+    await page.mouse.up()
+  }
+  if (isMobile) await drag(105)
+  else {
+    await page.mouse.move(cx, cy)
+    await page.mouse.wheel(0, -600)
+  }
+  for (const type of Object.keys(equipmentSlots) as (keyof typeof equipmentSlots)[]) {
+    if (isMobile || type === 'ergonomic') await reset.click()
+    const point = project(equipmentSlots[type])
+    const pan = isMobile && Math.abs(point.x) > 360 ? -Math.sign(point.x) * 110 : 0
+    if (pan) await drag(pan)
+    const x = cx + point.x * scale + pan
+    const y = cy + (point.y - 248 - 27) * scale
+    if (isMobile) await page.touchscreen.tap(x, y)
+    else await page.mouse.click(x, y)
+    const detail = page.getByLabel('設備詳情', { exact: true })
+    await expect(detail).toContainText(equipment[type].name + ' × 1')
+    await expect(detail).toContainText(equipment[type].maintenance.toLocaleString('zh-TW'))
+    await expect(detail).toContainText('%')
+    await fits(page)
+    await page.getByLabel('關閉設備詳情').click()
+  }
+})
+
+test('改派專業小組、組隊並設定續保與臨分策略', async ({ page }) => {
+  await page.getByText('人才', { exact: true }).click()
+  await page.locator('.member').first().click()
+  await page.getByLabel('專業小組').selectOption('marine_logistics')
+  await expect(page.locator('.focus')).toContainText('海運物流 · 熟練度 80%')
+  await fits(page)
+  await page.getByLabel('關閉').click()
+  const clients = page.getByRole('button', { name: '客戶與保單' })
+  await clients.click()
+  const strategy = page.locator('.strategy').filter({ hasText: '續保防禦策略' }).first()
+  await strategy.locator('summary').click()
+  await strategy.getByLabel('續保防禦策略').selectOption('risk_engineering')
+  await strategy.getByLabel('臨分市場協商').selectOption('capacity_push')
+  await strategy.getByLabel('業務部').selectOption('S001')
+  await expect(strategy.getByText('套用小組')).toBeDisabled()
+  await strategy.getByLabel('再保部').selectOption('S002')
+  await strategy.getByText('套用小組').click()
+  await fits(page)
+  await page.getByLabel('關閉').click()
+  await clients.click()
+  await expect(strategy.locator('summary')).toContainText('專案小組 2 人')
+  await strategy.locator('summary').click()
+  await expect(strategy.getByLabel('續保防禦策略')).toHaveValue('risk_engineering')
+  await expect(strategy.getByLabel('臨分市場協商')).toHaveValue('capacity_push')
+  await expect(strategy.getByLabel('業務部')).toHaveValue('S001')
+  await expect(strategy.getByLabel('再保部')).toHaveValue('S002')
 })

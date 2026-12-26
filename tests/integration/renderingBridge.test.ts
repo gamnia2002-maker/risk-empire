@@ -1,3 +1,4 @@
+import { weeklyLight } from '../../src/renderer/daylight'
 import { expect, it } from 'vitest'
 import { createInitialState } from '../../src/engine/simulation'
 import { OfficeController } from '../../src/renderer/controller'
@@ -69,6 +70,10 @@ it('tracks task changes, reduced motion and pause without writing task progress'
   })
   c.syncState(s)
   expect(c.actors[0]?.pose).toBe('phone')
+  s.employees[0]!.fatigue = 60
+  c.syncState(s)
+  expect(c.actors[0]?.pose).toBe('overtime')
+  s.employees[0]!.fatigue = 0
   s.tasks[0]!.type = 'interview'
   c.syncState(s)
   c.advance(0.1)
@@ -81,4 +86,21 @@ it('tracks task changes, reduced motion and pause without writing task progress'
   c.syncState(s)
   expect(c.actors[0]?.pose).toBe('meeting')
   expect(s).toEqual(original)
+})
+
+it('同仁會沿走道到會議桌交流，散會後回到座位', () => {
+  const c = new OfficeController()
+  c.syncState(createInitialState(1))
+  for (let frame = 0; frame < 360; frame++) {
+    c.advance(0.1)
+    for (const a of c.actors) {
+      expect(c.grid.walkable({ x: Math.round(a.x), y: Math.round(a.y) })).toBe(true)
+    }
+    if (frame === 250) expect(c.actors.filter((a) => a.pose === 'meeting')).toHaveLength(2)
+  }
+  for (const a of c.actors.slice(0, 2)) expect(key(a)).toBe(key(a.home))
+})
+
+it('每週依序切換清晨、午後與夜間', () => {
+  expect([0, 2, 5, 7].map(weeklyLight)).toEqual(['morning', 'afternoon', 'night', 'morning'])
 })

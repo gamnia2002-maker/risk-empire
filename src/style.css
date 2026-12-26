@@ -90,7 +90,7 @@ main {
   position: absolute;
   inset: var(--top) 0 0 var(--rail);
   isolation: isolate;
-  background: radial-gradient(ellipse closest-side, #2a4055, transparent 115%);
+  background: #0f1e33;
 }
 .scene:before {
   content: '';
@@ -370,7 +370,7 @@ aside header button,
 }
 .speed button {
   font-size: 14px;
-  min-height: 38px;
+  min-height: 44px;
   padding: 6px 11px;
   gap: 5px;
 }
@@ -622,6 +622,7 @@ summary {
   accent-color: var(--ink);
 }
 .danger {
+  min-height: 46px;
   color: #a33c2c;
   margin-top: 24px;
 }
@@ -947,5 +948,86 @@ dialog .eyebrow {
   * {
     transition: none !important;
     animation: none !important;
+  }
+}
+
+.daylight,
+.recenter {
+  position: absolute;
+  bottom: 58px;
+  background: #102238ed;
+  border-color: #ebca9259;
+  color: var(--gold);
+  font-size: 14px;
+}
+.daylight {
+  left: clamp(12px, 2vw, 28px);
+}
+.recenter {
+  right: clamp(12px, 2vw, 28px);
+  width: 44px;
+  padding: 0;
+}
+.prop-detail {
+  position: absolute;
+  bottom: 114px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(336px, 92%);
+  background: #fffaf0f5;
+  backdrop-filter: blur(12px);
+  color: var(--ink);
+  border: 1px solid var(--gold);
+  border-radius: 12px;
+  box-shadow: 0 10px 28px #08152540;
+  padding: 6px 16px;
+}
+.prop-detail .row {
+  margin: 0;
+}
+.prop-detail button {
+  width: 44px;
+  padding: 0;
+  border: none;
+}
+.focus {
+  display: inline-block;
+  color: #705021;
+  background: #f3e9d6;
+  padding: 3px 7px;
+  margin-top: 5px;
+  border-radius: 4px;
+  font-size: 13px;
+}
+.strategy summary {
+  font-weight: 600;
+}
+.strategy label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0;
+  font-size: 14px;
+}
+.strategy select {
+  width: 100%;
+  padding-inline: 8px;
+  text-overflow: ellipsis;
+}
+.strategy button {
+  width: 100%;
+}
+.settings input[type='checkbox'] {
+  width: 44px;
+  height: 44px;
+}
+@media (max-width: 767px) {
+  .daylight,
+  .recenter {
+    bottom: 44px;
+  }
+  .prop-detail {
+    bottom: 100px;
   }
 }

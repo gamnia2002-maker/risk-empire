@@ -23,7 +23,7 @@ function Settings() {
         手動存檔
       </button>
       <button disabled={busy} onClick={download}>
-        匯出存檔（JSON）
+        匯出存檔
       </button>
       <input
         ref={input}
@@ -37,7 +37,7 @@ function Settings() {
         }}
       />
       <button disabled={busy} onClick={() => input.current?.click()}>
-        匯入存檔（JSON）
+        匯入存檔
       </button>
       <h3>顯示設定</h3>
       <label className="row">
@@ -114,7 +114,13 @@ export function Panel() {
             ))}
           </div>
         )}
-        {e ? <Inspector employee={e} game={game} /> : d ? <Workload game={game} dept={d} detail /> : pages[panel]}
+        {e ? (
+          <Inspector employee={e} game={game} />
+        ) : d ? (
+          <Workload game={game} dept={d} detail />
+        ) : (
+          pages[panel]
+        )}
       </div>
     </aside>
   )

@@ -1,7 +1,8 @@
 import { Application, Container, Graphics } from 'pixi.js'
 import type { Department, GameState } from '../engine/types'
 import { camera } from './camera'
-import { drawCharacter } from './characters'
+import { weeklyLight, type Daylight } from './daylight'
+import { activityIcon, drawCharacter } from './characters'
 import { OfficeController } from './controller'
 import { depth, project, unproject, type Point } from './isometric'
 import { furnish, label } from './officeArt'
@@ -18,7 +19,10 @@ export class OfficeScene {
   private controller = new OfficeController()
   private observer?: ResizeObserver
   private camera?: ReturnType<typeof camera>
-  private figures = new Map<string, { body: Graphics; last: string }>()
+  private figures = new Map<string, { body: Graphics; icon: Graphics; last: string }>()
+  private decor?: ReturnType<typeof furnish>
+  private mode: Daylight = 'morning'
+  private initialized = false
   private signs = zones.map((z) => {
     const sign = new Container()
     const plate = sign.addChild(new Graphics()).roundRect(-36, -14, 72, 28, 5).fill(0x203044)
@@ -33,9 +37,12 @@ export class OfficeScene {
   private marker = new Graphics().ellipse(0, 0, 22, 11).stroke({ color: 0xffda82, width: 3 })
 
   select(id: string | null, department: Department | null) {
+    if (this.initialized && this.selected !== id) this.app.start()
     this.selected = id
     this.signs.forEach((sign, i) => {
-      sign.tint = department === zones[i]?.department ? 0xffcf75 : 0xffffff
+      const tint = department === zones[i]?.department ? 0xffcf75 : 0xffffff
+      if (this.initialized && sign.tint !== tint) this.app.start()
+      sign.tint = tint
     })
   }
 
@@ -44,6 +51,7 @@ export class OfficeScene {
   constructor(
     private selectEmployee: (id: string) => void,
     private selectDepartment: (d: Department) => void,
+    private selectEquipment: (id: string | null) => void,
   ) {}
 
   async init() {
@@ -58,7 +66,7 @@ export class OfficeScene {
     })
   }
 
-  attach(host: HTMLElement, state: Readonly<GameState>) {
+  attach(host: HTMLElement, state: Readonly<GameState>, mode?: Daylight) {
     const { app, world, overlay } = this
     host.appendChild(app.canvas)
     app.canvas.style.display = 'block'
@@ -66,7 +74,12 @@ export class OfficeScene {
     world.sortableChildren = true
     overlay.addChild(...this.signs, this.bubble)
     this.bubble.addChild(this.line)
-    this.camera = camera(app.canvas, world, (p) => this.tap(p))
+    this.camera = camera(
+      app.canvas,
+      world,
+      (p) => this.tap(p),
+      () => app.start(),
+    )
     const resize = () => {
       const w = host.clientWidth || 1,
         h = host.clientHeight || 1
@@ -76,42 +89,72 @@ export class OfficeScene {
     this.observer = new ResizeObserver(resize)
     this.observer.observe(host)
     resize()
-    this.syncState(state)
+    this.syncState(state, mode)
     app.ticker.add((ticker) => this.update(ticker.deltaMS / 1000))
     app.start()
   }
 
-  syncState(state: Readonly<GameState>) {
+  recenter() {
+    this.camera?.recenter()
+    this.update(0)
+  }
+
+  syncState(state: Readonly<GameState>, mode = weeklyLight(state.gameDay)) {
+    this.app.start()
+    this.mode = mode
     const c = this.controller
     c.syncState(state)
     this.app.ticker.maxFPS = c.paused || c.reduced ? 12 : 30
-    const layout = JSON.stringify([state.office.expanded, state.equipment, c.actors.map((a) => [a.id, a.seatId])])
+    const layout = JSON.stringify([
+      state.office.expanded,
+      state.equipment,
+      c.actors.map((a) => [a.id, a.seatId]),
+    ])
     if (layout !== this.layout) {
       this.layout = layout
       this.marker.removeFromParent()
       clear(this.world)
       this.world.addChild(this.marker)
+      this.decor = furnish(this.world, c.grid, state)
+      this.initialized = false
+      for (const f of this.figures.values()) f.icon.destroy()
       this.figures.clear()
-      furnish(this.world, c.grid, state)
-      for (const a of c.actors) this.figures.set(a.id, { body: this.world.addChild(new Graphics()), last: '' })
+      for (const a of c.actors)
+        this.figures.set(a.id, {
+          body: this.world.addChild(new Graphics()),
+          icon: this.overlay.addChild(new Graphics()),
+          last: '',
+        })
     }
-    this.world.tint = [0xfff9ef, 0xffffff, 0xfff4e7, 0xf1f4ff][state.gameDay % 4]!
+
     this.update(0)
   }
 
   private update(dt: number) {
     const c = this.controller
     c.advance(dt)
+    const settled = this.decor?.light(this.mode, dt, !this.initialized || c.reduced)
+    if (dt && settled && (c.paused || c.reduced)) this.app.stop()
+    this.initialized = true
     this.marker.visible = false
     const frame = Math.floor(c.time * 12) % 8
     for (const a of c.actors) {
       const figure = this.figures.get(a.id)!
-      const key = a.pose + a.department + (['walking', 'work', 'overtime'].includes(a.pose) ? frame : '')
+      const key =
+        a.pose +
+        a.department +
+        (['walking', 'work', 'overtime', 'meeting', 'phone', 'coffee'].includes(a.pose) ? frame : '')
       if (figure.last !== key) {
         drawCharacter(figure.body, a, frame)
+        if (!figure.last.startsWith(a.pose)) activityIcon(figure.icon, a.pose)
         figure.last = key
       }
       figure.body.position.copyFrom(project(a))
+      const icon = figure.icon
+      icon.position.copyFrom(this.world.toGlobal(project(a)))
+      icon.scale.set(Math.min(1.3, Math.max(0.78, this.world.scale.x)))
+      icon.x += 19 * icon.scale.x
+      icon.y -= 62 * this.world.scale.x + 5 + Math.sin(c.time * 3 + a.style) * 2
       if (a.id === this.selected) {
         this.marker.visible = true
         this.marker.position.copyFrom(project(a))
@@ -124,6 +167,10 @@ export class OfficeScene {
       const sign = this.signs[i]!
       sign.position.copyFrom(this.world.toGlobal(project({ x: z.x + 1.95, y: z.y + 4.95 })))
       sign.scale.set(scale)
+      const margin = 36 * scale + 8
+      const width = this.app.screen.width
+      if (sign.x > -margin && sign.x < width + margin)
+        sign.x = Math.max(margin, Math.min(width - margin, sign.x))
     })
     const speaker = c.actors[Math.floor(c.time / 7) % c.actors.length]
     this.bubble.visible = !!speaker?.bubble && c.time % 7 < 4
@@ -140,7 +187,7 @@ export class OfficeScene {
     }
     this.bubble.scale.set(scale)
     this.bubble.position.copyFrom(this.world.toGlobal(project(speaker)))
-    this.bubble.y -= 70 * this.world.scale.x + 22 * scale
+    this.bubble.y -= 80 * this.world.scale.x + 32 * scale
   }
 
   snapshot() {
@@ -152,15 +199,26 @@ export class OfficeScene {
 
   private tap(p: Point) {
     const local = this.world.toLocal(p)
-    const i = this.signs.findIndex((s) => s.getBounds().containsPoint(p.x, p.y))
-    if (zones[i]) return this.selectDepartment(zones[i].department)
-    const hit = this.snapshot()
-      .filter((a) => {
-        const q = project(a)
-        return Math.abs(q.x - local.x) < 19 && local.y >= q.y - 68 && local.y <= q.y + 4
-      })
-      .sort((a, b) => depth(b) - depth(a))[0]
-    if (hit) return this.selectEmployee(hit.id)
+    const scale = this.world.scale.x
+    const targets: { distance: number; select: () => void }[] = []
+    function target(q: Point, w: number, h: number, select: () => void) {
+      const x = Math.abs(q.x - p.x),
+        y = Math.abs(q.y - p.y)
+      if (x <= Math.max(22, w) && y <= Math.max(22, h)) targets.push({ distance: Math.hypot(x, y), select })
+    }
+    for (const { point, id } of this.decor?.props ?? []) {
+      const q = this.world.toGlobal(project(point))
+      target({ x: q.x, y: q.y - 27 * scale }, 34 * scale, 32 * scale, () => this.selectEquipment(id))
+    }
+    for (const a of this.snapshot()) {
+      target(a.screen, 19 * scale, 38 * scale, () => this.selectEmployee(a.id))
+    }
+    this.signs.forEach((sign, i) =>
+      target(sign, sign.width / 2, sign.height / 2, () => this.selectDepartment(zones[i]!.department)),
+    )
+    const hit = targets.sort((a, b) => a.distance - b.distance)[0]
+    if (hit) return hit.select()
+    this.selectEquipment(null)
     const zone = zoneAt(unproject(local))
     if (zone) this.selectDepartment(zone.department)
   }
