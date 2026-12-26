@@ -15,8 +15,10 @@ export function addOpportunity(s: GameState, industry: Industry, next: () => num
   const id = 'prospect-' + s.nextSequence++
   s.clients.push({ id, name: industryNames[industry] + s.nextSequence, industry, size, trust: 50,
     activePolicyIds: [], status: 'prospect' })
+  const rules = b.opportunities
+  const remainingDays = s.gameDay === 0 ? rules.initialRemainingDays : rules.lifetimeDays
   const o: Opportunity = { id: 'opp-' + id, clientId: id, createdDay: s.gameDay,
-    expiresDay: s.gameDay + b.opportunities.lifetimeDays, status: 'open',
+    expiresDay: s.gameDay + remainingDays, status: 'open',
     difficulty: next() * b.market.difficulty[1], quality: 0, successModifier: 0 }
   s.opportunities.push(o)
   return o
@@ -39,7 +41,7 @@ export function generateOpportunities(s: GameState, next: () => number) {
   const day = s.gameDay
   if ((day - 1) % b.time.daysPerMonth === 0) {
     const rules = b.opportunities
-    const count = clamp(Math.round(rules.base + s.company.reputation * rules.perReputation +
+    const count = day === 1 ? rules.firstMonthCount : clamp(Math.round(rules.base + s.company.reputation * rules.perReputation +
       s.employees.filter(e => e.department === 'CE').length * rules.perCE), rules.min, rules.max)
     const pool = b.initial.opportunityIndustries
     for (let i = 0; i < count; i++) addOpportunity(s, pool[Math.floor(next() * pool.length)]!, next)

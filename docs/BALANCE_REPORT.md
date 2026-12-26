@@ -1,10 +1,16 @@
 # RISK EMPIRE v0.1 Phase C balance report
 
-**All 90 tests passed. The first balance pass missed all three survival targets.** The balanced strategy retained 88.15% of matured policies but won only 11.47% of closed opportunities, including expirations.
+**All three strategies met their survival, conversion and renewal targets.** Balanced won 57.55% of closed opportunities, up from 11.47%. The oldest open task across final snapshots fell from 509 to 59 days.
+
+## Round 2 changes
+
+- The four existing prospects retain 45 days. Four more arrive on day 1. From month 2, reputation and CE headcount determine intake of one or two prospects per month. Newly generated prospects have 75 days to close.
+- CE renewal work fell from 35 to 20 WU, monthly maintenance from 5 to 3 WU and administration from 10 to 4 WU before complexity adjustments. The base renewal probability fell from 25% to 21%. New business odds, staff capacity and broker accounting rules are unchanged.
+- Previously, each new month added work to an unfinished service task. Each month now gets a separate task and deadline. At month start, overdue service tasks receive priority 2 or retain a higher priority. Outstanding work stays on the books until resolved.
 
 ## Method
 
-The final `npm run typecheck && npm test` run completed 300 simulations across 13 test files in the full suite. Each strategy used seeds 1–100, up to 720 game days per seed. Bankruptcy stopped a run after 30 days of negative cash. The engine advanced 195,716 game days in total. The same command and day reducers drive interactive and batch play. Each automated player issued game commands and answered pending decisions before the next tick.
+The final `npm run typecheck && npm test` run completed 300 simulations across 13 test files in the full suite. Each strategy used seeds 1–100, up to 720 game days per seed. Bankruptcy stopped a run after 30 days of negative cash. The engine advanced 196,295 game days in total. The same command and day reducers drive interactive and batch play. Each automated player issued game commands and answered pending decisions before the next tick.
 
 - **Conservative** kept three months of projected expenses in reserve for discretionary hiring, limited CE to two people, put retention ahead of qualifying leads, and declined expensive options.
 - **Balanced** hired against departmental backlogs, retained two months of projected expenses for purchases, and phased in coffee, IT and meeting facilities.
@@ -16,34 +22,33 @@ The final `npm run typecheck && npm test` run completed 300 simulations across 1
 
 | Strategy | Bankrupt | Survived | Survival target | Median ending cash (NT$) | Mean ending cash (NT$) | Mean reputation |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Conservative | 42% | 58% | 80–100% | −231,263 | −110,429.27 | 49.88 |
-| Balanced | 47% | 53% | 75–95% | −599,238.50 | −289,594.05 | 49.80 |
-| Aggressive | 71% | 29% | 30–80% | −897,190 | −636,968.46 | 51.51 |
+| Conservative | 0% | 100% | 80–100% | 2,037,651 | 2,218,578.10 | 54.19 |
+| Balanced | 8% | 92% | 75–95% | 3,620,042 | 3,533,865.86 | 76.65 |
+| Aggressive | 47% | 53% | 30–80% | 730,270 | 725,987.04 | 83.81 |
 
 Ending figures include bankrupt firms at termination and firms in a cash crisis on day 720. Survival counts firms still operating or in crisis. The median of two integer cash balances can include half a dollar.
 
 | Strategy | Renewed / matured | Renewal rate | Won / closed | New business rate | Clients month 12 | Ending clients | Ending staff |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Conservative | 2,463 / 2,799 | 88.00% | 1,045 / 11,038 | 9.47% | 18 | 19 | 5 |
-| Balanced | 2,574 / 2,920 | 88.15% | 1,506 / 13,135 | 11.47% | 20 | 23 | 6 |
-| Aggressive | 3,114 / 3,645 | 85.43% | 2,546 / 14,389 | 17.69% | 30 | 32 | 8 |
+| Conservative | 2,940 / 3,553 | 82.75% | 2,083 / 5,035 | 41.37% | 23 | 26 | 5 |
+| Balanced | 3,154 / 3,734 | 84.47% | 3,043 / 5,288 | 57.55% | 26.5 | 38 | 6 |
+| Aggressive | 2,451 / 2,866 | 85.52% | 2,849 / 4,145 | 68.73% | 31 | 40 | 8 |
 
-Rates pool outcomes across seeds. The renewal denominator counts terms closed at expiry, excluding unresolved work. New business includes won, lost and expired opportunities. Client and staff counts are medians. Month 12 includes 100 conservative, 100 balanced and 98 aggressive firms that reached day 360.
+Rates pool outcomes across seeds. The renewal denominator counts terms closed at expiry, excluding unresolved work. New business includes won, lost and expired opportunities. Client and staff counts are medians. Month 12 includes 100 conservative, 100 balanced and 67 aggressive firms that reached day 360.
 
 | Strategy | Simulated days | Decisions per month | Decisions per run | Ending open tasks | Oldest open task (days) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Conservative | 67,350 | 4 | 84.5 | 26 | 509 |
-| Balanced | 65,430 | 4 | 95 | 26 | 389 |
-| Aggressive | 62,936 | 4 | 99.5 | 8 | 239 |
+| Conservative | 72,000 | 4 | 98.5 | 4 | 59 |
+| Balanced | 71,130 | 4 | 90.5 | 0 | 59 |
+| Aggressive | 53,165 | 3 | 74.5 | 0 | 20 |
 
 Decision counts and open tasks are medians. Monthly counts use completed months. Oldest age is the maximum across final snapshots.
 
 ## Interpretation and limits
 
-- The balanced strategy met the targets for month-12 clients (15–30), ending staff (6–12), mature renewals (65–90%) and monthly decisions (2–6). Its new business rate missed the 40–75% target by 28.53 percentage points at the lower bound.
-- Every bankruptcy followed sustained negative cash. Aggressive expansion produced the largest portfolios and the weakest cash outcomes. The results do not isolate the effects of staffing, equipment and event spending. A useful next measurement is the number of opportunities that expire at each stage before an insurer or client decision.
-- The audit found **zero invariant violations, duplicate commissions, repeated decisions, stalled ticks or overdue waiting states**. It reconciled cash and checked transaction keys daily, replayed the ledger monthly, and ran full invariants at termination. Open work as old as 509 days warrants investigation. Recurring service work accumulates in the original task, so age alone cannot establish whether work stopped progressing.
-- The initial verification exposed two test failures. The final run uses one seeded client-day incident draw independent of unrelated decisions and checks command retries separately from repeat purchases. Carried service backlog receives priority 2, and incomplete claim paperwork is evaluated on the day after intake. No §2.9 target was used to filter runs or change the reported sample.
+- Balanced met the median targets for month-12 clients (15–30), ending staff (6–12) and monthly decisions (2–6). All three pooled conversion rates were within 40–75% and renewal rates within 65–90%. The long-run test now checks these ranges, survival and a 90-day limit on final open-task age.
+- Conservative conversion was only 1.37 percentage points above the lower bound. Aggressive had the highest conversion but 33 firms went bankrupt before month 12. Its month-12 client median reflects only firms that reached that point.
+- The audit found **zero invariant violations, duplicate commissions, repeated decisions, stalled ticks or overdue waiting states**. It reconciled cash and checked transaction keys daily, replayed the ledger monthly and ran full invariants at termination.
 
 ## Implementation assumptions
 

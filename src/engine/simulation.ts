@@ -2,7 +2,6 @@ import { balance as b } from '../data/balance'
 import type { GameCommand } from './commands'
 import type { GameState, Task } from './types'
 import { createRng } from './rng'
-import { roundWU } from './employees/attributes'
 import { hire, newHire, reassignOrFire, refreshCandidates } from './employees/recruitment'
 import { queueTasks, assignWork, progressWork, updateStaff } from './tasks/scheduler'
 import { enqueue } from './tasks/taskMachine'
@@ -112,6 +111,11 @@ function generateWork(s: GameState, next: () => number) {
   const day = s.gameDay
   generateOpportunities(s, next)
   const monthly = (day - 1) % time.daysPerMonth === 0
+  // Keep each month's service work distinct and prioritize overdue tasks.
+  if (monthly) for (const t of s.tasks) {
+    if (!('closedDay' in t) && (t.type === 'maintenance' || t.type === 'administration') &&
+      t.dueDay < day && t.priority > 2) t.priority = 2
+  }
   for (const p of s.policies) {
     if (p.status !== 'active' || p.expiryDay < day) continue
     const c = s.clients.find(x => x.id === p.clientId)!
@@ -119,13 +123,7 @@ function generateWork(s: GameState, next: () => number) {
     if (monthly) {
       const due = day + time.daysPerMonth - 1
       for (const type of b.monthlyService) {
-        const pending = s.tasks.find(t => t.type === type && t.clientId === c.id &&
-          !t.caseId.startsWith('event-') && !('closedDay' in t))
-        if (pending) {
-          const wu = type === 'maintenance' ? b.workload.CE.maintenance : b.workload.Operation.administration
-          pending.priority = 2
-          pending.requiredWU = roundWU(pending.requiredWU + roundWU(wu * complexity(c)))
-        } else if (type === 'maintenance') enqueue(s, 'CE', type, c.id, 3, day, due, complexity(c), p.id)
+        if (type === 'maintenance') enqueue(s, 'CE', type, c.id, 3, day, due, complexity(c), p.id)
         else enqueue(s, 'Operation', type, c.id, 3, day, due, complexity(c), p.id)
       }
     }

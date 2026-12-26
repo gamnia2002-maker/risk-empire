@@ -112,4 +112,23 @@ test('300 runs reconcile cash daily with no invariant failures or duplicate comm
   writeFileSync('artifacts/simulation/results.json',JSON.stringify(results,null,2)+'\n')
   writeFileSync('artifacts/simulation/summary.csv',[Object.keys(summary[0]!).join(','),
     ...summary.map(row => Object.values(row).join(','))].join('\n')+'\n')
+
+  const survival = { conservative: [80,100], balanced: [75,95], aggressive: [30,80] } as const
+  for (const row of summary) {
+    const within = (metric: string, value: number | null, min: number, max: number) => {
+      const label = row.strategy + ' ' + metric
+      expect(value, label).toBeGreaterThanOrEqual(min)
+      expect(value, label).toBeLessThanOrEqual(max)
+    }
+    const [min, max] = survival[row.strategy]
+    within('survival', 100 - row.bankruptPct, min, max)
+    within('conversion', row.newPct, 40, 75)
+    within('renewal', row.renewalPct, 65, 90)
+    within('oldest open task', row.oldest, 0, 90)
+    if (row.strategy === 'balanced') {
+      within('month-12 clients', row.clients12, 15, 30)
+      within('ending staff', row.staffEnd, 6, 12)
+      within('monthly decisions', row.monthlyEvents, 2, 6)
+    }
+  }
 }, 300000)
