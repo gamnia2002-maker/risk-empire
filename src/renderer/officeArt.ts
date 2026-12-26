@@ -88,7 +88,8 @@ function plant(g: Graphics) {
   }
 }
 
-function architecture(g: Graphics, grid: OfficeGrid) {
+function architecture(layer: Container, grid: OfficeGrid) {
+  const g = layer.addChild(new Graphics())
   const length = size * 48
   shadowBase(g, length)
   for (let i = 0; i < size; i++)
@@ -109,7 +110,7 @@ function architecture(g: Graphics, grid: OfficeGrid) {
   }
   for (const side of [-1, 1]) {
     const wall = new Graphics()
-    g.addChild(wall)
+    layer.addChild(wall)
     wall.scale.x = side
     box(wall, 312, 132, 624, 8, 99, ivory, side === 1 ? 0xe8dfcf : 0xf7efdf, 0xb4a994)
     for (let i = 0; i < 13; i++) {
@@ -166,7 +167,7 @@ function equipment(g: Graphics, slot: string) {
 }
 
 export function furnish(world: Container, grid: OfficeGrid, state: Readonly<GameState>) {
-  const base = world.addChild(new Graphics())
+  const base = world.addChild(new Container())
   base.zIndex = -1
   architecture(base, grid)
   function at(p: Point) {

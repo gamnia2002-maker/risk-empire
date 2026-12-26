@@ -1,6 +1,6 @@
 import type { SavePayload } from '../engine/types'
 
-export interface Lease { ownerId: string; epoch: number; expiresAt: number }
+export interface Lease { webLock?: boolean; ownerId: string; epoch: number; expiresAt: number }
 export interface Slot {
   current?: SavePayload
   backups: SavePayload[]

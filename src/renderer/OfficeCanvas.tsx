@@ -4,15 +4,24 @@ import type { OfficeScene } from './OfficeScene'
 
 export interface OfficeProps {
   state: Readonly<GameState>
+  selectedEmployeeId?: string | null
+  selectedDepartment?: Department | null
   selectEmployee?: (id: string) => void
   selectDepartment?: (department: Department) => void
   ref?: Ref<Pick<OfficeScene, 'syncState' | 'snapshot'>>
 }
 
-export function OfficeCanvas({ state, ref, selectEmployee, selectDepartment }: OfficeProps) {
+export function OfficeCanvas({
+  state,
+  ref,
+  selectedEmployeeId = null,
+  selectedDepartment = null,
+  selectEmployee,
+  selectDepartment,
+}: OfficeProps) {
   const host = useRef<HTMLDivElement>(null)
   const scene = useRef<OfficeScene | null>(null)
-  const latest = useRef({ state, selectEmployee, selectDepartment })
+  const latest = useRef({ state, selectedEmployeeId, selectedDepartment, selectEmployee, selectDepartment })
   const [failed, setFailed] = useState(false)
   useImperativeHandle(
     ref,
@@ -26,9 +35,11 @@ export function OfficeCanvas({ state, ref, selectEmployee, selectDepartment }: O
     [],
   )
   useEffect(() => {
+    Object.assign(latest.current, { selectedEmployeeId, selectedDepartment })
+    scene.current?.select(selectedEmployeeId, selectedDepartment)
     latest.current.selectEmployee = selectEmployee
     latest.current.selectDepartment = selectDepartment
-  }, [selectEmployee, selectDepartment])
+  }, [selectEmployee, selectDepartment, selectedEmployeeId, selectedDepartment])
   useEffect(() => {
     latest.current.state = state
     scene.current?.syncState(state)
@@ -45,6 +56,7 @@ export function OfficeCanvas({ state, ref, selectEmployee, selectDepartment }: O
       await view.init()
       if (disposed) return view.destroy()
       scene.current = view
+      view.select(latest.current.selectedEmployeeId, latest.current.selectedDepartment)
       view.attach(host.current!, latest.current.state)
     }
     void mount().catch((error) => {
@@ -63,7 +75,7 @@ export function OfficeCanvas({ state, ref, selectEmployee, selectDepartment }: O
     <div
       ref={host}
       aria-label="一樓辦公室"
-      style={{ width: '100%', height: '100%', overflow: 'hidden', background: '#0F1E33' }}
+      style={{ width: '100%', height: '100%', overflow: 'hidden', background: 'transparent' }}
     >
       {failed && (
         <span role="alert" style={{ color: 'ivory' }}>

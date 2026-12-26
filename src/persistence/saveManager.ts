@@ -75,9 +75,11 @@ export function createSaveManager(saveId: string, db: Database = openDatabase(),
     }
     try {
       const acquired = await db.transact(saveId, slot => {
-        check(!slot.lease || slot.lease.expiresAt <= now(), busy)
+        // A reload can release its exclusive Web Lock before pagehide finishes
+        // clearing IndexedDB. Only supersede a lease backed by that same lock.
+        check(!slot.lease || slot.lease.expiresAt <= now() || (locks && slot.lease.webLock), busy)
         const epoch = (slot.lease?.epoch ?? 0) + 1
-        slot.lease = { ownerId, epoch, expiresAt: now() + ttl }
+        slot.lease = { ownerId, epoch, webLock: !!locks, expiresAt: now() + ttl }
         return { epoch, revision: slot.current?.revision ?? 0 }
       })
       expected = acquired.revision
@@ -87,7 +89,7 @@ export function createSaveManager(saveId: string, db: Database = openDatabase(),
           if (epoch === undefined || lost) return
           await db.transact(saveId, slot => {
             verify(slot)
-            slot.lease = { ownerId, epoch: epoch!, expiresAt: now() + ttl }
+            slot.lease = { ownerId, epoch: epoch!, webLock: !!locks, expiresAt: now() + ttl }
           }).catch(stop)
         })
       }, ttl / 3)
@@ -128,6 +130,7 @@ export function createSaveManager(saveId: string, db: Database = openDatabase(),
 
   return {
     save,
+    loadPayload: read,
     async load() {
       const payload = await read()
       return payload ? snapshot(payload) : null

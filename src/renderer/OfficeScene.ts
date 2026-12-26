@@ -20,13 +20,25 @@ export class OfficeScene {
   private camera?: ReturnType<typeof camera>
   private figures = new Map<string, { body: Graphics; last: string }>()
   private signs = zones.map((z) => {
-    const sign = new Graphics().roundRect(-36, -14, 72, 28, 5).fill(0x203044)
-    sign.roundRect(-32, -9, 4, 18, 2).fill(z.accent)
+    const sign = new Container()
+    const plate = sign.addChild(new Graphics()).roundRect(-36, -14, 72, 28, 5).fill(0x203044)
+    plate.roundRect(-32, -9, 4, 18, 2).fill(z.accent)
     sign.addChild(label(z.name, 16, 0xfff6e3)).x = 3
     return sign
   })
-  private bubble = new Graphics()
+  private bubble = new Container()
+  private bubblePlate = this.bubble.addChild(new Graphics())
   private line = label('', 15, 0x172a3c)
+  private selected: string | null = null
+  private marker = new Graphics().ellipse(0, 0, 22, 11).stroke({ color: 0xffda82, width: 3 })
+
+  select(id: string | null, department: Department | null) {
+    this.selected = id
+    this.signs.forEach((sign, i) => {
+      sign.tint = department === zones[i]?.department ? 0xffcf75 : 0xffffff
+    })
+  }
+
   private layout = ''
 
   constructor(
@@ -37,7 +49,8 @@ export class OfficeScene {
   async init() {
     await this.app.init({
       preference: ['webgl', 'canvas'],
-      background: 0x0f1e33,
+      background: 0x000000,
+      backgroundAlpha: 0,
       antialias: true,
       resolution: Math.min(2, window.devicePixelRatio),
       autoDensity: true,
@@ -71,10 +84,13 @@ export class OfficeScene {
   syncState(state: Readonly<GameState>) {
     const c = this.controller
     c.syncState(state)
+    this.app.ticker.maxFPS = c.paused || c.reduced ? 12 : 30
     const layout = JSON.stringify([state.office.expanded, state.equipment, c.actors.map((a) => [a.id, a.seatId])])
     if (layout !== this.layout) {
       this.layout = layout
+      this.marker.removeFromParent()
       clear(this.world)
+      this.world.addChild(this.marker)
       this.figures.clear()
       furnish(this.world, c.grid, state)
       for (const a of c.actors) this.figures.set(a.id, { body: this.world.addChild(new Graphics()), last: '' })
@@ -86,6 +102,7 @@ export class OfficeScene {
   private update(dt: number) {
     const c = this.controller
     c.advance(dt)
+    this.marker.visible = false
     const frame = Math.floor(c.time * 12) % 8
     for (const a of c.actors) {
       const figure = this.figures.get(a.id)!
@@ -95,6 +112,11 @@ export class OfficeScene {
         figure.last = key
       }
       figure.body.position.copyFrom(project(a))
+      if (a.id === this.selected) {
+        this.marker.visible = true
+        this.marker.position.copyFrom(project(a))
+        this.marker.zIndex = depth(a)
+      }
       figure.body.zIndex = depth(a) + 0.1
     }
     const scale = Math.min(1.2, Math.max(0.76, this.world.scale.x))
@@ -109,7 +131,7 @@ export class OfficeScene {
     if (this.line.text !== speaker.bubble) {
       this.line.text = speaker.bubble
       const w = this.line.width / 2 + 12
-      this.bubble
+      this.bubblePlate
         .clear()
         .roundRect(-w, -16, w * 2, 32, 8)
         .fill(0xfffaed)
