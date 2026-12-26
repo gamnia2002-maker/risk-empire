@@ -1,3 +1,4 @@
+import { assignFloor, expandFloor } from '../../src/engine/progression/floors'
 import { weeklyLight } from '../../src/renderer/daylight'
 import { expect, it } from 'vitest'
 import { createInitialState } from '../../src/engine/simulation'
@@ -103,4 +104,18 @@ it('同仁會沿走道到會議桌交流，散會後回到座位', () => {
 
 it('每週依序切換清晨、午後與夜間', () => {
   expect([0, 2, 5, 7].map(weeklyLight)).toEqual(['morning', 'afternoon', 'night', 'morning'])
+})
+
+it('同仁跨樓層調派後，只在新樓層的指定座位顯示', () => {
+  const game = createInitialState(5)
+  const controller = new OfficeController()
+  expandFloor(game, 2)
+  assignFloor(game, 'S001', 2)
+  controller.syncState(game, 1)
+  expect(controller.actors.map((a) => a.id)).not.toContain('S001')
+  controller.syncState(game, 2)
+  expect(controller.actors).toMatchObject([{ id: 'S001', seatId: 'seat-9' }])
+  assignFloor(game, 'S001', 1)
+  controller.syncState(game, 2)
+  expect(controller.actors).toHaveLength(0)
 })

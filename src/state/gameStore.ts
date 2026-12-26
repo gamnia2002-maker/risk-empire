@@ -1,8 +1,17 @@
+import type { Floor, DecorId } from '../data/office'
+import type { BonusPolicy } from '../data/career'
 import { create } from 'zustand'
 import { createClock } from '../engine/clock'
 import { applyCommand, createInitialState, stepDay } from '../engine/simulation'
 import type { GameCommand } from '../engine/commands'
-import type { GameState, SavePayload, Specialty, RenewalStrategy, RiStance } from '../engine/types'
+import type {
+  Department,
+  GameState,
+  SavePayload,
+  Specialty,
+  RenewalStrategy,
+  RiStance,
+} from '../engine/types'
 import { createSaveManager } from '../persistence/saveManager'
 import { validateSave } from '../persistence/validation'
 import { navigate, notify, useUI } from './uiStore'
@@ -28,7 +37,9 @@ let manager: ReturnType<typeof createSaveManager>
 let started = false
 // randomUUID may be unavailable when testing over a local network.
 function uniqueId() {
-  return Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(16).padStart(8, '0')).join('')
+  return Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(16).padStart(8, '0')).join(
+    '',
+  )
 }
 function lost() {
   set({ status: '讀取失敗' })
@@ -113,7 +124,7 @@ function showDecision(game: GameState, previous?: GameState) {
 }
 function enter() {
   navigate()
-  useUI.setState({ welcome: false, reducedMotion: get().game.settings.reducedMotion })
+  useUI.setState({ welcome: false, activeFloor: 1, reducedMotion: get().game.settings.reducedMotion })
   showDecision(get().game)
 }
 function commit(game: GameState) {
@@ -130,6 +141,14 @@ function commit(game: GameState) {
     void save()
 }
 export const brokerage = {
+  expandFloor: (floor: Exclude<Floor, 1>) => dispatch({ type: 'EXPAND_FLOOR', floor }),
+  assignEmployeeFloor: (employeeId: string, floor: Floor) =>
+    dispatch({ type: 'ASSIGN_EMPLOYEE_FLOOR', employeeId, floor }),
+  purchaseDecor: (decorId: DecorId, floor: Floor) => dispatch({ type: 'PURCHASE_DECOR', decorId, floor }),
+  promoteEmployee: (employeeId: string) => dispatch({ type: 'PROMOTE_EMPLOYEE', employeeId }),
+  assignDepartmentHead: (employeeId: string, department: Department) =>
+    dispatch({ type: 'ASSIGN_DEPARTMENT_HEAD', employeeId, department }),
+  setAnnualBonusPolicy: (policy: BonusPolicy) => dispatch({ type: 'SET_ANNUAL_BONUS_POLICY', policy }),
   assignSpecialty: (employeeId: string, specialty: Specialty) =>
     dispatch({ type: 'assignSpecialty', employeeId, specialty }),
   assignTaskForce: (clientId: string, employeeIds: string[]) =>
@@ -140,6 +159,7 @@ export const brokerage = {
     dispatch({ type: 'setRiNegotiation', clientId, stance }),
 }
 const errors: Record<string, string> = {
+  樓層已滿: '這一層已滿，請選擇其他樓層。',
   'Invalid specialty': '請選擇部門內的專業分支。',
   'Invalid task force': '請選擇至少兩個部門，每個部門限一人，或清空小組。',
   'Invalid renewal': '請確認客戶有有效保單及續保策略。',

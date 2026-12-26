@@ -2,8 +2,10 @@ import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'reac
 import type { Department, GameState } from '../engine/types'
 import type { Daylight } from './daylight'
 import type { OfficeScene } from './OfficeScene'
+import { floors, type Floor } from '../data/office'
 
 export interface OfficeProps {
+  activeFloor?: Floor
   state: Readonly<GameState>
   mode?: Daylight
   selectEquipment?: (id: string | null) => void
@@ -16,6 +18,7 @@ export interface OfficeProps {
 
 export function OfficeCanvas({
   state,
+  activeFloor = 1,
   ref,
   mode,
   selectEquipment,
@@ -27,6 +30,7 @@ export function OfficeCanvas({
   const host = useRef<HTMLDivElement>(null)
   const scene = useRef<OfficeScene | null>(null)
   const latest = useRef({
+    activeFloor,
     state,
     mode,
     selectEquipment,
@@ -41,7 +45,7 @@ export function OfficeCanvas({
     () => ({
       syncState(s, light = latest.current.mode) {
         latest.current.state = s
-        scene.current?.syncState(s, light)
+        scene.current?.syncState(s, light, latest.current.activeFloor)
       },
       recenter: () => scene.current?.recenter(),
       snapshot: () => scene.current?.snapshot() ?? [],
@@ -58,8 +62,9 @@ export function OfficeCanvas({
   useEffect(() => {
     latest.current.state = state
     latest.current.mode = mode
-    scene.current?.syncState(state, mode)
-  }, [state, mode])
+    latest.current.activeFloor = activeFloor
+    scene.current?.syncState(state, mode, activeFloor)
+  }, [state, mode, activeFloor])
   useEffect(() => {
     let disposed = false
     async function mount() {
@@ -74,7 +79,7 @@ export function OfficeCanvas({
       if (disposed) return view.destroy()
       scene.current = view
       view.select(latest.current.selectedEmployeeId, latest.current.selectedDepartment)
-      view.attach(host.current!, latest.current.state, latest.current.mode)
+      view.attach(host.current!, latest.current.state, latest.current.mode, latest.current.activeFloor)
     }
     void mount().catch((error) => {
       if (!disposed) {
@@ -91,7 +96,7 @@ export function OfficeCanvas({
   return (
     <div
       ref={host}
-      aria-label="一樓辦公室"
+      aria-label={activeFloor + 'F ' + floors[activeFloor].name}
       style={{ width: '100%', height: '100%', overflow: 'hidden', background: 'transparent' }}
     >
       {failed && (

@@ -1,12 +1,15 @@
 import { useState } from 'react'
-import { ChevronRight } from 'lucide-react'
+import { ranks } from '../data/career'
+import type { Floor } from '../data/office'
+import { mentorshipPairs, nextRank, rankIndex } from '../engine/employees/career'
+import { Crown, ChevronRight } from 'lucide-react'
 import { balance } from '../data/balance'
 import { rate } from '../engine/economy/ledger'
 import type { Candidate, Department, Employee, GameState, Priority } from '../engine/types'
 import { attributes, departments, departmentIds, money, person, tasks, traits } from '../i18n/zh-TW'
 import { specialties, specialtyLabels, type Specialty } from '../data/specialties'
 import { brokerage, dispatch } from '../state/gameStore'
-import { navigate, notify } from '../state/uiStore'
+import { navigate, notify, useUI } from '../state/uiStore'
 
 const trait = (e: Candidate) => (e.trait ? traits[e.trait].name : '無特殊特質')
 function Abilities({ employee: e }: { employee: Candidate }) {
@@ -75,18 +78,105 @@ function Focus({ employee: e }: { employee: Employee }) {
     </small>
   )
 }
+function Rank({ employee: e }: { employee: Employee }) {
+  return (
+    <span className="rank">
+      {e.isDepartmentHead && <Crown size={16} aria-label="現任部門主管" />}
+      {ranks[rankIndex(e)]!.name}
+    </span>
+  )
+}
+
+function Career({ game, employee: e }: { game: GameState; employee: Employee }) {
+  const next = nextRank(e)
+  const partners = mentorshipPairs(game).flatMap(({ mentorId, juniorId }) =>
+    mentorId === e.id ? [juniorId] : juniorId === e.id ? [mentorId] : [],
+  )
+  return (
+    <>
+      <div className="row">
+        <Rank employee={e} />
+        {next && e.experience >= next.experience && (
+          <button
+            className="primary"
+            onClick={() => brokerage.promoteEmployee(e.id) && notify('已升遷為' + next.name)}
+          >
+            升遷
+          </button>
+        )}
+        {!next && !e.isDepartmentHead && (
+          <button
+            className="primary"
+            onClick={() =>
+              brokerage.assignDepartmentHead(e.id, e.department) &&
+              notify('已任命' + person(e) + '為部門主管')
+            }
+          >
+            任命部門主管
+          </button>
+        )}
+        {e.isDepartmentHead && <small>現任{departments[e.department]}主管</small>}
+      </div>
+      <div className="row">
+        經驗值 {e.experience}
+        {next && ' / ' + next.experience}
+        <small>{next ? '下一職級 · ' + next.name : '最高職級'}</small>
+      </div>
+      <progress
+        aria-label="升遷進度"
+        value={e.experience}
+        max={next?.experience ?? ranks.at(-1)!.experience}
+      />
+      {!!partners.length && (
+        <p>
+          師徒帶教 · {rankIndex(e) >= 2 ? '指導' : '導師'}{' '}
+          {game.employees
+            .filter((p) => partners.includes(p.id))
+            .map((p) => person(p))
+            .join('、')}
+        </p>
+      )}
+      {game.office.unlockedFloors.length > 1 && (
+        <label className="row">
+          工作樓層
+          <select
+            value={e.floorId}
+            onChange={(event) => {
+              const activeFloor = Number(event.target.value) as Floor
+              if (brokerage.assignEmployeeFloor(e.id, activeFloor)) useUI.setState({ activeFloor })
+            }}
+          >
+            {game.office.unlockedFloors.map((f) => (
+              <option key={f} value={f}>
+                {f}F
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+    </>
+  )
+}
 function Member({ employee: e }: { employee: Employee }) {
   return (
-    <button className="member" onClick={() => navigate('office', e.id)}>
+    <button
+      className="member"
+      onClick={() => {
+        useUI.setState({ activeFloor: e.floorId as Floor })
+        navigate('office', e.id)
+      }}
+    >
       <span className={'avatar ' + e.department}>{person(e)[0]}</span>
       <span>
-        <strong>{person(e)}</strong>
+        <strong>{person(e)}</strong> <Rank employee={e} />
         <small>
           {departments[e.department]} ・ {trait(e)}
         </small>
         <Focus employee={e} />
       </span>
-      <span>士氣 {Math.round(e.morale)}</span>
+      <span>
+        {e.floorId}F<small>士氣 {Math.round(e.morale)}</small>
+      </span>
       <ChevronRight size={16} />
     </button>
   )
@@ -101,7 +191,7 @@ export function Staff({ game: s }: { game: GameState }) {
       <h3>本月人選 · {s.candidates.length}</h3>
       {!s.candidates.length && <p>下個月將有新的人選。</p>}
       {s.candidates.map((c) => (
-        <Recruit key={c.id} candidate={c} full={s.employees.length >= s.office.floors[0].seatIds.length} />
+        <Recruit key={c.id} candidate={c} full={s.employees.length >= s.office.headcountCap} />
       ))}
     </>
   )
@@ -114,6 +204,7 @@ export function Inspector({ game: s, employee: e }: { game: GameState; employee:
         {trait(e)}
         <span>月薪 {money(e.salary)}</span>
       </div>
+      <Career game={s} employee={e} />
       <h3>專業分組</h3>
       <Focus employee={e} />
       <label className="row">

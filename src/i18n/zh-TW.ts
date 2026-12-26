@@ -50,6 +50,9 @@ export const categories = {
   recruitment: '招募費用',
   equipment: '設備採購',
   expansion: '辦公室擴建',
+  floorExpansion: '樓層擴建',
+  decor: '外觀裝潢家具',
+  annualBonus: '年終獎金',
   eventExpense: '專案支出',
   writeOff: '呆帳損失',
 }

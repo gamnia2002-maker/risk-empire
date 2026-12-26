@@ -1,3 +1,4 @@
+import type { Floor } from '../data/office'
 import { Application, Container, Graphics } from 'pixi.js'
 import type { Department, GameState } from '../engine/types'
 import { camera } from './camera'
@@ -66,7 +67,7 @@ export class OfficeScene {
     })
   }
 
-  attach(host: HTMLElement, state: Readonly<GameState>, mode?: Daylight) {
+  attach(host: HTMLElement, state: Readonly<GameState>, mode?: Daylight, floor: Floor = 1) {
     const { app, world, overlay } = this
     host.appendChild(app.canvas)
     app.canvas.style.display = 'block'
@@ -89,7 +90,7 @@ export class OfficeScene {
     this.observer = new ResizeObserver(resize)
     this.observer.observe(host)
     resize()
-    this.syncState(state, mode)
+    this.syncState(state, mode, floor)
     app.ticker.add((ticker) => this.update(ticker.deltaMS / 1000))
     app.start()
   }
@@ -99,14 +100,17 @@ export class OfficeScene {
     this.update(0)
   }
 
-  syncState(state: Readonly<GameState>, mode = weeklyLight(state.gameDay)) {
+  syncState(state: Readonly<GameState>, mode = weeklyLight(state.gameDay), floor: Floor = 1) {
     this.app.start()
     this.mode = mode
     const c = this.controller
-    c.syncState(state)
+    if (floor !== c.grid.floor) this.camera?.recenter()
+    c.syncState(state, floor)
     this.app.ticker.maxFPS = c.paused || c.reduced ? 12 : 30
     const layout = JSON.stringify([
-      state.office.expanded,
+      floor,
+      c.grid.seats.length,
+      state.office.decor.filter((d) => d.floor === floor),
       state.equipment,
       c.actors.map((a) => [a.id, a.seatId]),
     ])

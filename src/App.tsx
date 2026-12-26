@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef, type ComponentRef } from 'react'
 import {
+  X,
   Sunrise,
   Sun,
   Moon,
@@ -23,11 +24,13 @@ import {
   Award,
   MousePointer2,
 } from 'lucide-react'
+import { evaluateCompanyLevel } from './engine/employees/career'
+import { floors, decor } from './data/office'
 import { weeklyLight, type Daylight } from './renderer/daylight'
 import { EquipmentDetail } from './ui/Equipment'
 import { OfficeCanvas } from './renderer/OfficeCanvas'
 import { useGame, dispatch, run, start } from './state/gameStore'
-import { useUI, navigate, notify } from './state/uiStore'
+import { useUI, navigate } from './state/uiStore'
 import { date, money, titles } from './i18n/zh-TW'
 import { createInitialState } from './engine/simulation'
 import { monthlyExpenses } from './engine/economy/payroll'
@@ -147,7 +150,8 @@ const nav = [
 ] as const
 function Shell() {
   const { game: s, status } = useGame()
-  const { panel } = useUI()
+  const { panel, activeFloor } = useUI()
+  const level = evaluateCompanyLevel(s)
   const pending = s.events.pending
   const net = profitSince(s, cutoff(s))
   return (
@@ -157,6 +161,14 @@ function Shell() {
           <Crest />
           <strong>{s.company.name}</strong>
         </div>
+        <button
+          className="level"
+          onClick={() => navigate('finance')}
+          aria-label={'公司等級 Lv.' + level.level + ' ' + level.name}
+        >
+          Lv.{level.level}
+          <span>{level.name}</span>
+        </button>
         <div className="date">
           <CalendarDays />
           {date(s.gameDay)}
@@ -185,7 +197,7 @@ function Shell() {
               <UsersRound />
               人力
             </small>
-            {s.employees.length} / {s.office.floors[0].seatIds.length}
+            {s.employees.length} / {s.office.headcountCap}
           </div>
         </div>
         <div className="speed">
@@ -234,17 +246,25 @@ function Shell() {
           </button>
         ))}
       </nav>
-      <div className="floors">
-        <button onClick={() => navigate()}>一樓　營運總部</button>
-        <button
-          title="達成專業化成就後，敬請期待後續版本"
-          onClick={() =>
-            notify('專業化目標為 12 位員工、聲譽 70、近 3 個月累計獲利。高樓層預計於後續版本開放。')
-          }
-        >
-          <LockKeyhole />
-          二樓以上
-        </button>
+      <div className="floors" role="group" aria-label="切換樓層">
+        {([1, 2, 3, 4] as const).map((floor) => {
+          const open = s.office.unlockedFloors.includes(floor)
+          return (
+            <button
+              key={floor}
+              aria-pressed={activeFloor === floor}
+              aria-label={floor + 'F ' + floors[floor].name + (open ? '' : ' 尚未開放')}
+              onClick={() => {
+                if (!open) return navigate('departments', null, null, true, 'expand')
+                navigate()
+                useUI.setState({ activeFloor: floor })
+              }}
+            >
+              {floor}F{!open && <LockKeyhole />}
+              {activeFloor === floor && <span>{floors[floor].name}</span>}
+            </button>
+          )
+        })}
       </div>
       <button className="furnish" onClick={() => navigate('departments', null, null, true)}>
         <Armchair />
@@ -279,12 +299,22 @@ export default function App() {
     const initial = new URLSearchParams(location.search).get('timeOfDay')
     return times.find((t) => t === initial) ?? 'auto'
   })
-  const { propId, welcome, toast, decision, selectedEmployeeId, selectedDepartment, reducedMotion, panel } =
-    useUI()
+  const {
+    activeFloor,
+    propId,
+    welcome,
+    toast,
+    decision,
+    selectedEmployeeId,
+    selectedDepartment,
+    reducedMotion,
+    panel,
+  } = useUI()
   const game = useGame((s) => s.game)
   const mode: Daylight = time === 'auto' ? weeklyLight(game.gameDay) : time
   const Light = { morning: Sunrise, afternoon: Sun, night: Moon }[mode]
   const prop = game.equipment.find((i) => i.id === propId)
+  const furniture = game.office.decor.find((d) => d.floor === activeFloor && d.decorId === propId)
   const event = game.events.pending.find((e) => e.eventInstanceId === decision)
   useEffect(run, [])
   useEffect(() => {
@@ -305,6 +335,7 @@ export default function App() {
       <div className="scene" inert={welcome}>
         <OfficeCanvas
           ref={office}
+          activeFloor={welcome ? 1 : activeFloor}
           mode={mode}
           selectEquipment={(id) => {
             if (id) navigate()
@@ -335,6 +366,19 @@ export default function App() {
             >
               <LocateFixed size={21} />
             </button>
+            {furniture && (
+              <section className="prop-detail" aria-label="家具詳情">
+                <div className="row">
+                  <strong>
+                    {activeFloor}F · {decor[furniture.decorId].name}
+                  </strong>
+                  <button aria-label="關閉家具詳情" onClick={() => useUI.setState({ propId: null })}>
+                    <X size={18} />
+                  </button>
+                </div>
+                <p>純外觀／不影響數值</p>
+              </section>
+            )}
             {prop && (
               <EquipmentDetail game={game} item={prop} close={() => useUI.setState({ propId: null })} />
             )}

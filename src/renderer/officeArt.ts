@@ -2,7 +2,8 @@ import { Container, Graphics, Text } from 'pixi.js'
 import type { GameState, Workstation } from '../engine/types'
 import { lighting } from './lighting'
 import { depth, project, type Point } from './isometric'
-import { equipmentSlots, pads, size, zones, type OfficeGrid } from './officeGrid'
+import type { DecorId } from '../data/office'
+import { decorSlots, equipmentSlots, pads, size, zones, type OfficeGrid } from './officeGrid'
 
 const gold = 0xc8a96a
 const ivory = 0xfff6e3
@@ -101,6 +102,7 @@ function plant(g: Graphics) {
 function architecture(layer: Container, grid: OfficeGrid) {
   const g = layer.addChild(new Graphics())
   const length = size * 48
+  const accent = { 1: gold, 2: 0x397c78, 3: 0x455f80, 4: 0x87633a }[grid.floor]
   shadowBase(g, length)
   for (let i = 0; i < size; i++)
     for (let j = 0; j < size; j++) {
@@ -108,6 +110,16 @@ function architecture(layer: Container, grid: OfficeGrid) {
       const tile = [0xd7cfc1, 0xdad3c7, 0xd5cdbf, 0xd9d0c2][(i * 7 + j * 3 + i * j) % 4]!
       g.poly(diamond(x, y - 23.8, 47.6, 47.6)).fill(i === 6 || j === 6 ? 0xece2cf : tile)
     }
+  if (grid.floor > 1) {
+    for (const axis of [-1, 1]) {
+      const path = g
+        .moveTo(0, 288)
+        .lineTo(axis * 310, 133)
+        .moveTo(0, 288)
+        .lineTo(axis * 310, 443)
+      path.stroke({ color: accent, width: 28, alpha: 0.85 })
+    }
+  }
   for (const z of zones) {
     const p = project(z)
     g.poly(diamond(p.x, p.y - 22, 236, 236))
@@ -151,7 +163,7 @@ function architecture(layer: Container, grid: OfficeGrid) {
       box(wall, x - 4, y - 18, 49, 9, 4, ivory, 0xbdb4a2, gold)
       box(wall, x - 3, y - 62, 47, 2, 2, ivory, ivory, ivory)
     }
-    box(wall, 312, 32, 628, 12, 4, 0xfff9ec, gold, walnut)
+    box(wall, 312, 32, 628, 12, 4, 0xfff9ec, accent, walnut)
   }
 }
 
@@ -192,6 +204,46 @@ function equipment(g: Graphics, slot: string) {
   }
 }
 
+function furniture(g: Graphics, id: DecorId) {
+  if (id === 'plants') return plant(g)
+  shadow(g, 38)
+  switch (id) {
+    case 'artWall':
+      box(g, 0, 0, 66, 5, 76, gold, walnut, dark)
+      box(g, -4, -8, 56, 2, 62, ivory, navy, gold)
+      g.circle(-14, -50, 10).fill(gold)
+      g.poly([-31, -34, -12, -40, 0, -22, 12, -30, 23, -14, 23, 1, -31, -26]).fill(0x78aaa1)
+      break
+    case 'sofa':
+      box(g, 0, 0, 72, 34, 13, gold, walnut, dark)
+      box(g, 14, -20, 72, 8, 26, 0x699794, 0x345b61, navy)
+      for (const x of [-17, 17]) box(g, x, x / 2 - 12, 33, 32, 9, 0x62908b, 0x345b61, navy)
+      for (const x of [-34, 34]) box(g, x, x / 2 - 12, 6, 34, 18, 0x527f80, navy, navy)
+      break
+    case 'reception':
+      box(g, 0, 0, 70, 28, 32, gold, navy, dark)
+      box(g, 0, -32, 74, 32, 5, ivory, gold, walnut)
+      box(g, 0, -38, 22, 5, 14, gold, navy, dark)
+      for (const x of [-6, 0, 6]) box(g, x - 15, x / 2 - 4, 3, 1, x ? 12 : 19, gold, gold, gold)
+      break
+    case 'trophies':
+      box(g, 0, 0, 20, 46, 54, gold, dark, navy)
+      for (const y of [-7, -31]) {
+        box(g, 3, y, 23, 46, 3, walnut, dark, gold)
+        for (const x of [1, 19]) {
+          const h = y - x / 2 + 1
+          g.rect(x - 2, h - 10, 4, 10).fill(gold)
+          g.poly([x - 7, h - 18, x + 7, h - 18, x + 4, h - 9, x - 4, h - 9]).fill(0xffdb81)
+        }
+      }
+      break
+    case 'lamp':
+      g.ellipse(0, 0, 15, 7).fill(navy).rect(-2, -64, 4, 64).fill(gold)
+      g.poly([-19, -53, 19, -53, 12, -77, -12, -77]).fill(ivory)
+      g.ellipse(0, -53, 19, 7).fill(0xffdd89).ellipse(0, -77, 12, 5).fill(gold)
+  }
+}
+
 export function furnish(world: Container, grid: OfficeGrid, state: Readonly<GameState>) {
   const base = world.addChild(new Container())
   base.zIndex = -1
@@ -225,9 +277,15 @@ export function furnish(world: Container, grid: OfficeGrid, state: Readonly<Game
     box(g, 0, -22, 48, 36, 5, 0x9c704e, walnut, dark)
     box(g, 2, -28, 14, 10, 1, ivory, gold, gold)
   }
+  for (const { floor, decorId } of state.office.decor) {
+    if (floor !== grid.floor) continue
+    const point = decorSlots[decorId]
+    furniture(at(point), decorId)
+    props.push({ point, id: decorId })
+  }
   for (const p of pads) {
     const g = at(p)
-    const item = state.equipment.find((i) => i.slotId === p.slotId)
+    const item = state.equipment.find((i) => i.floorId === grid.floor && i.slotId === p.slotId)
     if (item) {
       equipment(g, p.slotId)
       props.push({ point: p, id: item.id })

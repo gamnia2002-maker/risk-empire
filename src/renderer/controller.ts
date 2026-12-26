@@ -1,3 +1,4 @@
+import type { Floor } from '../data/office'
 import { balance } from '../data/balance'
 import { dialogues } from '../data/dialogues'
 import type { Department, GameState, Workstation } from '../engine/types'
@@ -27,16 +28,17 @@ export class OfficeController {
   reduced = false
   paused = false
 
-  syncState(state: Readonly<GameState>) {
-    const rebuild = this.grid.expanded !== state.office.expanded
-    if (rebuild) this.grid = createOfficeGrid(state.office.expanded)
+  syncState(state: Readonly<GameState>, floor: Floor = 1) {
+    const ids = state.office.floors.find((f) => f.id === floor)?.seatIds ?? []
+    const rebuild = this.grid.floor !== floor || this.grid.seats.length !== ids.length
+    if (rebuild) this.grid = createOfficeGrid(ids.length > 8, floor, ids)
     this.reduced = state.settings.reducedMotion
     this.paused = !state.speed
     const previous = new Map(this.actors.map((a) => [a.id, a]))
     this.actors = []
     for (const e of state.employees) {
       const home = this.grid.seats.find((s) => s.seatId === e.seatId)?.interaction
-      if (!home || e.floorId !== 1) continue
+      if (!home || e.floorId !== floor) continue
       const task = state.tasks.find((t) => t.status === 'inProgress' && t.assignedEmployeeIds.includes(e.id))
       const item = state.equipment.find((i) => 'employeeId' in i && i.employeeId === e.id)
       const old = previous.get(e.id)
