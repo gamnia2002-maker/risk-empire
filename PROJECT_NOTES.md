@@ -1,0 +1,65 @@
+# PROJECT_NOTES.md：RISK EMPIRE｜風險帝國
+
+最後更新：2026-12-27（UTC+8）
+當前分支：`feat/v0.1-mvp`
+狀態：v0.1 MVP Phase A 至 F 全數開發與驗收完成（PR #1 已轉為 Ready for Review，待核准合併，嚴禁私自合併 main）
+
+## 1. 專案定位與不可違背鐵律
+・遊戲名稱：《RISK EMPIRE｜風險帝國》
+・定位：60% 經營養成＋40% 商業產險保經專業，單人即時模擬（可暫停／1x／3x），Local-First（無後端、無登入、無付費 API）。
+・視覺風格：精品商務微縮風（深海軍藍 `#0F1E33`、暖灰、象牙白、胡桃木、霧面玻璃隔間、香檳金點綴），2.5D 等角俯視辦公室＋樓層切換架構（v0.1 開放 1F，預留 2F+ 擴建資料模型）。
+・技術棧：React＋TypeScript＋PixiJS＋Zustand＋Vite＋IndexedDB＋Vitest＋Playwright。
+・保經核心原則：
+  ・保經公司不自行承保，也不將客戶賠款列為自身損益。
+  ・核心樂趣在人才長才配置、資源調度、重大理賠與跨部門決策，絕不做成繁瑣 ERP。
+  ・核心模擬引擎（`src/engine/`）為唯一權威狀態來源，完全獨立於 React、PixiJS 與瀏覽器 API。
+・發布鐵律：未經 Gary Chen 明確核准，嚴禁合併至 `main` 或部署上線至 GitHub Pages。
+
+## 2. 已核准開發分工與額度停損
+・第一輪（Phase A 至 C）：Codex（`gpt-6.3-astra medium`），檢查點 200,000／硬停損 250,000 non-cached tokens，實際消耗 **245,913**。
+・第二輪（Phase C 平衡微調＋Phase D 至 F）：Codex（`gpt-6.3-astra medium`），檢查點 240,000／硬停損 300,000 non-cached tokens，實際消耗 **236,393**（未觸及檢查點與硬停損）。
+・雙輪累計 Codex 消耗：**482,306 non-cached tokens**（公式：`input_tokens - cached_input_tokens + output_tokens`）。
+・獨立審查（Claude Code `Opus 5.6`）：本機 `claude auth status` 顯示 `loggedIn: false`，本輪依夜間代理核准先以靜態與帳務／存檔防呆稽核覆核，待 Gary 補登 Claude Code 後再視需求補跑獨立審查；目前 5 小時配額消耗 **0%**。
+
+## 3. v0.1 開發階段追蹤
+・[x] Phase A：專案初始化與架構契約（58,203 non-cached tokens）
+・[x] Phase B：核心模擬、財務及存檔（85,635 non-cached tokens）
+・[x] Phase C：四大部門、客戶、徵才、24 事件及 300 場模擬（102,075 non-cached tokens）
+・[x] Phase C 平衡微調：商機到期、CE 產能、積案分離與 300 場全達標（38,173 non-cached tokens）
+・[x] Phase D：2.5D PixiJS 等角辦公室、A* 尋路、16 名自主人物與觸控鏡頭（59,994 non-cached tokens）
+・[x] Phase E：React 桌機與 iPhone 專屬響應式介面、Zustand 迴圈、IndexedDB 存檔與 Playwright E2E（138,226 non-cached tokens）
+・[x] Phase F：靜態／帳務／存檔稽核、98 項 Vitest、16 項 Playwright E2E、5 張桌機／iPhone 關鍵截圖視覺驗收與 PR 更新（0 額外 Codex tokens）
+・[ ] Claude Code 獨立 worktree 審查（待 Gary 重新登入 Claude Code）
+
+## 4. 規格文件索引
+・`docs/GDD.md`：核心遊戲規則、四大部門任務流、屬性與長才、保經財務防重複結算、設備與成長。
+・`docs/BALANCE.md`：開局數值、4 名初始員工、4 種產業、24 個事件模板、平衡驗收目標。
+・`docs/BALANCE_REPORT.md`：300 場長期平衡模擬最新數據報告。
+・`docs/IMPLEMENTATION_PLAN.md`：技術架構、目錄結構、Phase A 至 F 交付規格與驗收標準。
+
+## 5. v0.1 第二輪最終驗收結果（2026-12-27 UTC+8）
+
+### 300 場長期平衡模擬達標結果（3 策略 × 100 種子 × 24 個遊戲月）
+・**保守策略（Conservative）**：存活率 **100%**（目標 80–100%）、期末現金中位數 **NT$2,037,651**、新約轉換率 **41.37%**（目標 40–75%）、續保率 **82.75%**、最長任務積案 **59 天**。
+・**平衡策略（Balanced）**：存活率 **92%**（目標 75–95%）、期末現金中位數 **NT$3,620,042**、新約轉換率 **57.55%**（目標 40–75%）、續保率 **84.47%**、第 12 月客戶數 **26.5**、期末人數 **6**、每月決策 **4**、最長任務積案 **59 天**。
+・**激進策略（Aggressive）**：存活率 **53%**（目標 30–80%）、期末現金中位數 **NT$730,270**、新約轉換率 **68.73%**（目標 40–75%）、續保率 **85.52%**、最長任務積案 **20 天**。
+・**核心不變量與帳務稽核**：**0 筆**不變量違反、**0 筆**重複佣金／重複收款、**0 筆**重複事件決策。
+
+### 自動化測試、打包與靜態稽核
+・`npm run typecheck`（含 `tsconfig.engine.json` 純引擎隔離檢查）：通過。
+・`npm test`（Vitest）：**16 個測試檔、98/98 項全數通過**（含尋路、辦公室格位、渲染橋接、300 場長期平衡模擬）。
+・`npm run test:e2e`（Playwright 覆蓋 Chromium 1440×900、WebKit 桌機、Mobile WebKit 390×844 與 375×667）：**16/16 項全數通過**，0 console error，0 page error，手機端零水平溢位（`scrollWidth === innerWidth`）且觸控目標皆達 44×44px 以上。
+・`npm run build`（Vite 正式打包）：總 JS gzip 約 **276 kB**（遠低於 700 kB 門檻；主程式 chunk 104.62 kB、OfficeScene 94.97 kB）。
+・靜態隔離與規範稽核：`src/engine/` 0 處 React／PixiJS／DOM 匯入；`src/ui/` 與 `src/i18n/` 0 個破折號；`ledger.ts` 嚴守整數運算與 `transactionKey` 防重複過帳，禁止將客戶賠款列入保經損益；`saveManager.ts` 具備 Web Locks 寫入租約、3 份備份、schema 驗證與無效 JSON 匯入攔截。
+
+### 已視覺驗證之關鍵截圖（`artifacts/v0.1/`）
+・`artifacts/v0.1/desktop-1440-main.png`：桌機 1440×900 主場景、HUD、樓層切換與 2.5D 等角辦公室。
+・`artifacts/v0.1/desktop-1440-panel.png`：桌機 1440×900 經營財務滑出面板（保經損益結構清晰、不遮蔽 2.5D 主畫面）。
+・`artifacts/v0.1/iphone-390-main.png`：iPhone 390×844 主畫面與底部導覽列（零溢位）。
+・`artifacts/v0.1/iphone-390-sheet.png`：iPhone 390×844 人才招募與團隊全螢幕面板。
+・`artifacts/v0.1/iphone-375-main.png`：iPhone 375×667 小螢幕主畫面（零溢位、無裁切）。
+
+## 6. 殘餘風險與待辦
+・Claude Code 本機尚未重新登入，待 Gary 登入後可決定是否補跑獨立 worktree 審查。
+・Playwright WebKit 僅能模擬版面與互動，仍待 Gary 於 iPhone Safari 實機體驗操作手感與 30 FPS 效能表現。
+・PR #1 尚未合併至 `main`，亦未部署至 GitHub Pages，靜候正式核准。

@@ -8,3 +8,14 @@
 ・預定部署：https://gamnia2002-maker.github.io/risk-empire/
 
 詳細專案規則、進度與設計文件請見 `PROJECT_NOTES.md` 與 `docs/`。
+
+## 本機開發
+
+使用 Node.js 24，執行 `npm ci` 與 `npm run dev`，開啟終端機顯示的 `/risk-empire/` 網址。Phase A 提供唯讀開局預覽。
+
+- `npm run typecheck` 檢查完整專案與無 DOM 的引擎。
+- `npm test` 執行 Vitest，`npm run test:sim` 單獨檢查模擬資料，目前涵蓋開局設定。
+- 首次執行 `npx playwright install chromium webkit` 後，以 `npm run test:e2e` 驗證桌機與手機版面。
+- `npm run build` 產生靜態檔至 `dist/`。
+
+詳見[架構](docs/ARCHITECTURE.md)與[存檔格式](docs/SAVE_SCHEMA.md)。

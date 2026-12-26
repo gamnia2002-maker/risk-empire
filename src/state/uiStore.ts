@@ -1,0 +1,40 @@
+import { create } from 'zustand'
+import type { Department } from '../engine/types'
+
+export type Panel = 'office' | 'staff' | 'clients' | 'departments' | 'events' | 'finance' | 'settings'
+type UI = {
+  panel: Panel
+  selectedEmployeeId: string | null
+  selectedDepartment: Department | null
+  equipment: boolean
+  newCompany: boolean
+  welcome: boolean
+  reducedMotion: boolean
+  decision: string | null
+  toast: string
+}
+export const useUI = create<UI>(() => ({
+  panel: 'office',
+  selectedEmployeeId: null,
+  selectedDepartment: null,
+  equipment: false,
+  newCompany: false,
+  welcome: true,
+  reducedMotion: false,
+  decision: null,
+  toast: '',
+}))
+export function navigate(
+  panel: Panel = 'office',
+  selectedEmployeeId: string | null = null,
+  selectedDepartment: Department | null = null,
+  equipment = false,
+) {
+  useUI.setState({ panel, selectedEmployeeId, selectedDepartment, equipment })
+}
+let timer: ReturnType<typeof setTimeout>
+export function notify(toast: string) {
+  clearTimeout(timer)
+  useUI.setState({ toast })
+  timer = setTimeout(() => useUI.setState({ toast: '' }), 4000)
+}
