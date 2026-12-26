@@ -1,3 +1,5 @@
+import { nextRank } from '../../src/engine/employees/career'
+import { floors } from '../../src/data/office'
 import { balance } from '../../src/data/balance'
 import { events } from '../../src/data/events'
 import { monthlyExpenses } from '../../src/engine/economy/payroll'
@@ -57,9 +59,20 @@ export function manage(run: Session, strategy: Strategy) {
     if (budget() >= spec.cost + reserve * spec.maintenance && !s.equipment.some(i => i.slotId === installation.slotId))
       run.send({ type:'buyEquipment', floorId:1, commandId:'buy-' + installation.slotId, installation })
   }
-  if (s.progression.expansionUnlocked && !s.office.expanded && strategy !== 'conservative' &&
-    s.company.cash >= balance.office.expansionCost + 3 * monthlyExpenses(s,true))
-    run.send({ type:'expandOffice', floorId:1, commandId:'expand' })
+  if (s.gameDay % balance.time.daysPerYear === 0)
+    run.send({ type:'SET_ANNUAL_BONUS_POLICY', commandId:'bonus-' + s.gameDay,
+      policy: aggressive ? 'incentive' : strategy === 'balanced' ? 'market' : 'conservative' })
+  for (const e of s.employees) {
+    const next = nextRank(e)
+    if (next && e.experience >= next.experience && budget() > 0)
+      run.send({ type:'PROMOTE_EMPLOYEE', employeeId:e.id, commandId:'promote-' + e.id + next.id })
+    if (e.rank === 'department_head' && !s.employees.some(x => x.department === e.department && x.isDepartmentHead))
+      run.send({ type:'ASSIGN_DEPARTMENT_HEAD', employeeId:e.id, department:e.department, commandId:'head-' + e.id })
+  }
+  const floor = s.office.unlockedFloors.length + 1
+  if ((floor === 2 || floor === 3 || floor === 4) && s.employees.length >= s.office.headcountCap &&
+    s.company.cash >= floors[floor].cost + 3 * (monthlyExpenses(s) + floors[floor].rent))
+    run.send({ type:'EXPAND_FLOOR', floor, commandId:'expand-' + floor })
   if (strategy === 'conservative') {
     if (s.gameDay === 0) run.send({ type:'setDepartmentPriority', department:'CE', priority:1, commandId:'retention' })
     if (count('CE') < 2 && backlog('CE') > 100) hire('CE')

@@ -1,3 +1,5 @@
+import { bonusPolicies, type BonusPolicy } from '../data/career'
+import { evaluateCompanyLevel } from '../engine/employees/career'
 import { useState } from 'react'
 import { brokerage } from '../state/gameStore'
 import { notify } from '../state/uiStore'
@@ -154,6 +156,9 @@ export function Clients({ game: s }: { game: GameState }) {
 export const cutoff = (s: GameState) =>
   gameMonth(s.gameDay) === 1 ? -1 : (gameMonth(s.gameDay) - 1) * balance.time.daysPerMonth
 export function Finance({ game: s }: { game: GameState }) {
+  const level = evaluateCompanyLevel(s)
+  const labels = { staff: '人力', reputation: '聲譽', cash: '現金儲備', heads: '部門主管數' }
+  const policy = bonusPolicies[s.annualBonusPolicy]
   const burn = monthlyExpenses(s),
     since = cutoff(s)
   const amounts = new Map<string, number>()
@@ -176,6 +181,40 @@ export function Finance({ game: s }: { game: GameState }) {
   ))
   return (
     <>
+      <h3>
+        公司等級 · Lv.{level.level} {level.name}
+      </h3>
+      <p>{level.next ? '升至 Lv.' + (level.level + 1) + ' ' + level.next + ' 的條件' : '已達最高等級'}</p>
+      <ul className="criteria">
+        {level.checklist.map(({ key, actual, required, met }) => (
+          <li key={key} className="row posting">
+            <div>
+              {labels[key]}
+              <small className={met ? 'met' : ''}>{met ? '已達成' : '未達成'}</small>
+            </div>
+            <b>
+              {actual.toLocaleString('zh-TW')} / {required.toLocaleString('zh-TW')}
+            </b>
+          </li>
+        ))}
+      </ul>
+      <label className="row">
+        年終獎金政策
+        <select
+          value={s.annualBonusPolicy}
+          onChange={(e) => brokerage.setAnnualBonusPolicy(e.target.value as BonusPolicy)}
+        >
+          {Object.entries(bonusPolicies).map(([id, p]) => (
+            <option key={id} value={id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p>
+        按月薪總額的 {policy.bps / 100}% 發放，士氣 {policy.morale > 0 ? '+' : ''}
+        {policy.morale}。
+      </p>
       <h3>資金概況</h3>
       <div className="row">
         應收帳款 · {open.length} 筆<b>{money(open.reduce((n, r) => n + r.amount, 0))}</b>

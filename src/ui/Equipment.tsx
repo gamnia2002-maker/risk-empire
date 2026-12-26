@@ -1,11 +1,11 @@
 import { X } from 'lucide-react'
 import { useState } from 'react'
 import { balance as b } from '../data/balance'
-import { monthlyExpenses } from '../engine/economy/payroll'
+import { decor, floors, type DecorId } from '../data/office'
 import type { EquipmentType, GameState, Installation } from '../engine/types'
 import { equipment, money, person } from '../i18n/zh-TW'
-import { dispatch } from '../state/gameStore'
-import { notify } from '../state/uiStore'
+import { brokerage, dispatch } from '../state/gameStore'
+import { notify, useUI } from '../state/uiStore'
 
 const benefits = {
   ergonomic: '降低工作疲勞',
@@ -81,8 +81,14 @@ function Item({ game: s, type }: { game: GameState; type: EquipmentType }) {
           ) : (
             <span />
           )}
-          <button className="primary" disabled={personal && !employeeId} onClick={buy}>
-            {personal && !employeeId ? '無可指派人員' : owned.length ? '添購 ' + money(spec.cost) : '購買'}
+          <button className="primary" disabled={personal && (!employeeId || !desk)} onClick={buy}>
+            {personal && !desk
+              ? '工作站已滿'
+              : personal && !employeeId
+                ? '無可指派人員'
+                : owned.length
+                  ? '添購 ' + money(spec.cost)
+                  : '購買'}
           </button>
         </div>
       )}
@@ -90,30 +96,98 @@ function Item({ game: s, type }: { game: GameState; type: EquipmentType }) {
   )
 }
 export function Equipment({ game: s }: { game: GameState }) {
-  const cost = b.office.expansionCost
-  const reserve = monthlyExpenses(s, true) * b.unlocks.level2.postExpansionReserveMonths
+  const { activeFloor, officeTab } = useUI()
+  const labels = { equipment: '功能性設備', decor: '外觀裝潢家具', expand: '樓層擴建' }
   return (
     <>
-      <h3>一樓擴建 · {s.office.expanded ? '已完成' : '8 席增至 16 席'}</h3>
-      {!s.office.expanded && (
+      <div className="tabs">
+        {Object.entries(labels).map(([id, label]) => (
+          <button
+            key={id}
+            aria-pressed={officeTab === id}
+            onClick={() => useUI.setState({ officeTab: id as keyof typeof labels })}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {officeTab === 'equipment' && (
         <>
           <p>
-            月底結算時需有 8 位員工、聲譽達 55，且擴建後仍保有 3 個月營運資金。所需現金共{' '}
-            {money(cost + reserve)}。
+            共用設備設於 1F，工作站隨同仁移動。效率加成上限 {percent(b.equipmentLimits.efficiencyBonus)}
+            ，品質加成上限 {b.equipmentLimits.qualityBonus} 點，咖啡吧效果不疊加。
           </p>
-          <button
-            className="primary"
-            disabled={!s.progression.expansionUnlocked || s.company.cash < cost + reserve}
-            onClick={() => dispatch({ type: 'expandOffice', floorId: 1 }) && notify('一樓已擴建至 16 席')}
-          >
-            擴建辦公室 · {money(cost)}
-          </button>
+          {(Object.keys(equipment) as EquipmentType[]).map((type) => (
+            <Item game={s} type={type} key={type} />
+          ))}
         </>
       )}
-      <h3>辦公設備</h3>
-      {(Object.keys(equipment) as EquipmentType[]).map((type) => (
-        <Item game={s} type={type} key={type} />
-      ))}
+      {officeTab === 'decor' && (
+        <>
+          <h3>
+            {activeFloor}F · {floors[activeFloor].name}
+          </h3>
+          <p>純外觀／不影響數值，每層各限購一件。</p>
+          {(Object.keys(decor) as DecorId[]).map((id) => {
+            const item = decor[id]
+            const owned = s.office.decor.some((d) => d.floor === activeFloor && d.decorId === id)
+            return (
+              <article className="row" key={id}>
+                <div>
+                  <strong>{item.name}</strong>
+                  <small>{money(item.cost)}</small>
+                </div>
+                <button
+                  className={owned ? '' : 'primary'}
+                  disabled={owned || s.company.cash < item.cost}
+                  onClick={() =>
+                    brokerage.purchaseDecor(id, activeFloor) &&
+                    notify('已於 ' + activeFloor + 'F 擺放' + item.name)
+                  }
+                >
+                  {owned ? '已擺放' : s.company.cash < item.cost ? '現金不足' : '購買'}
+                </button>
+              </article>
+            )
+          })}
+        </>
+      )}
+      {officeTab === 'expand' &&
+        ([2, 3, 4] as const).map((floor) => {
+          const { name, rent, cost, cap } = floors[floor]
+          const open = s.office.unlockedFloors.includes(floor)
+          const ready = floor === s.office.unlockedFloors.length + 1
+          return (
+            <article key={floor}>
+              <strong>
+                {floor}F · {name}
+              </strong>
+              <p>
+                擴建費 {money(cost)} · 月租 {money(rent)}
+              </p>
+              <div className="row">
+                公司人數上限 {cap} 人
+                <button
+                  className={open ? '' : 'primary'}
+                  disabled={!ready || s.company.cash < cost}
+                  onClick={() => {
+                    if (!brokerage.expandFloor(floor)) return
+                    useUI.setState({ activeFloor: floor })
+                    notify('已擴建至 ' + floor + 'F')
+                  }}
+                >
+                  {open
+                    ? '已開放'
+                    : !ready
+                      ? '請先擴建 ' + (floor - 1) + 'F'
+                      : s.company.cash < cost
+                        ? '現金不足'
+                        : '擴建 ' + floor + 'F'}
+                </button>
+              </div>
+            </article>
+          )
+        })}
     </>
   )
 }

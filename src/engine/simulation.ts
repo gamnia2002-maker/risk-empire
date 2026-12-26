@@ -1,4 +1,7 @@
 import { balance as b } from '../data/balance'
+import { bonusPolicies } from '../data/career'
+import { promote, appoint, evaluateCompanyLevel } from './employees/career'
+import { floorSeats, assignFloor, expandFloor, purchaseDecor } from './progression/floors'
 import { brokerageCommand } from './brokerage'
 import type { GameCommand } from './commands'
 import type { GameState, Task } from './types'
@@ -23,11 +26,10 @@ import { evaluateEvents } from './events/eventEngine'
 import { resolveEvent } from './events/eventResolver'
 
 const { initial, time, office } = b
-const seats = (count: number) => Array.from({ length: count }, (_, i) => 'seat-' + (i + 1))
 const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x))
 export function createInitialState(seed: number): GameState {
   const rng = createRng(seed)
-  const seatIds = seats(office.seats)
+  const seatIds = floorSeats(1)
   const s: GameState = {
     initialSeed: seed, rngState: seed, gameDay: 0, nextSequence: 1, speed: 1, resumeSpeed: 1,
     company: { name: '風險帝國', cash: initial.cash, liabilities: 0, reputation: initial.reputation,
@@ -38,7 +40,8 @@ export function createInitialState(seed: number): GameState {
     candidates: [], clients: [], opportunities: [], policies: [], placements: [], tasks: [],
     events: { pending: [], priorityQueue: [], history: [], cooldownUntil: {} },
     ledger: [], receivables: [], equipment: [],
-    office: { id: 'HQ', expanded: false, floors: [{ id: 1, status: 'active', seatIds,
+    annualBonusPolicy: 'market', lastBonusPolicy: null,
+    office: { unlockedFloors: [1], headcountCap: office.seats, decor: [], id: 'HQ', expanded: false, floors: [{ id: 1, status: 'active', seatIds,
       slotIds: [...seatIds.map((_, i) => `desk-${i + 1}` as const), 'coffee-1', 'coffee-2', 'itSystem', 'meetingRoom', 'claimRoom'],
       departments: ['CE', 'RI', 'Claim', 'Operation'] }] },
     progression: { level: 1, expansionUnlocked: false, specializationAchievement: false, branches: [] },
@@ -64,6 +67,15 @@ function command(s: GameState, cmd: GameCommand) {
   if ('department' in cmd) check(floor.departments.includes(cmd.department), 'Unknown department')
   const paused = s.events.pending.some(e => e.major)
   switch (cmd.type) {
+    case 'EXPAND_FLOOR': expandFloor(s, cmd.floor); break
+    case 'ASSIGN_EMPLOYEE_FLOOR': assignFloor(s, cmd.employeeId, cmd.floor); break
+    case 'PURCHASE_DECOR': purchaseDecor(s, cmd.decorId, cmd.floor); break
+    case 'PROMOTE_EMPLOYEE': promote(s, cmd.employeeId); break
+    case 'ASSIGN_DEPARTMENT_HEAD': appoint(s, cmd.employeeId, cmd.department); break
+    case 'SET_ANNUAL_BONUS_POLICY':
+      check(Object.hasOwn(bonusPolicies, cmd.policy), '年終獎金政策無效')
+      s.annualBonusPolicy = cmd.policy
+      break
     case 'startNewGame':
       check(cmd.companyName.trim(), 'Empty company name')
       s.company.name = cmd.companyName
@@ -91,10 +103,11 @@ function command(s: GameState, cmd: GameCommand) {
     case 'hireEmployee': hire(s, cmd.candidateId, cmd.department, cmd.commandId); break
     case 'buyEquipment': buyEquipment(s, cmd.floorId, cmd.installation, cmd.commandId); break
     case 'assignWorkstation': assignWorkstation(s, cmd.equipmentId, cmd.employeeId); break
-    case 'expandOffice': expandOffice(s, cmd.floorId, cmd.commandId); break
+    case 'expandOffice': expandOffice(s, cmd.floorId); break
     case 'resolveEvent': resolveEvent(s, cmd.eventInstanceId, cmd.optionId); break
     default: throw new Error('Unknown command')
   }
+  s.progression.level = evaluateCompanyLevel(s).level
   s.processedCommandIds.push(cmd.commandId)
 }
 
@@ -171,7 +184,7 @@ function advance(s: GameState) {
   if (!(day % time.daysPerMonth)) {
     refreshCandidates(s, rng.next)
     updateUnlocks(s)
-  }
+  } else s.progression.level = evaluateCompanyLevel(s).level
   s.rngState = rng.state
 }
 

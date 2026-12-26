@@ -1,4 +1,5 @@
 import { balance } from '../../data/balance'
+import { mentorshipPairs } from '../employees/career'
 import { synergy } from '../brokerage'
 import { teamEffects } from '../employees/traits'
 import { clamp, roundWU } from '../employees/attributes'
@@ -15,6 +16,8 @@ export function queueTasks(s: GameState, day: number) {
 }
 
 export function assignWork(s: GameState, tasks: Task[], day: number) {
+  const juniors = new Set(mentorshipPairs(s).map(p => p.juniorId))
+  const heads = new Set(s.employees.filter(e => e.isDepartmentHead && e.forcedRestDay !== day).map(e => e.department))
   const staff = s.employees.map(e => ({ e, time: e.forcedRestDay === day ? 0 : 1, work: 0, load: 0 }))
   const rooms = new Map(staff.map(({ e }) => [e, s.equipment.filter(item => {
     if (item.type !== 'claimRoom' && item.type !== 'meetingRoom') return true
@@ -27,7 +30,8 @@ export function assignWork(s: GameState, tasks: Task[], day: number) {
     let remaining = roundWU(task.requiredWU - task.completedWU)
     const team = staff.filter(a => a.e.department === task.department && a.e.forcedRestDay !== day)
     const speed = task.type === 'majorClaim' ? 1 + synergy(s, task.clientId, 'claim') * balance.team.claimSpeed : 1
-    const capacities = team.map(a => dailyCapacity(a.e, task, rooms.get(a.e)!) * speed)
+    const coordination = heads.has(task.department) ? balance.career.coordination : 0
+    const capacities = team.map(a => dailyCapacity(a.e, task, rooms.get(a.e)!) * speed * (1 + coordination))
     const demand = remaining / capacities.reduce((sum, n) => sum + n, 0)
     for (const [i, a] of team.entries()) {
       a.load += demand
@@ -36,13 +40,14 @@ export function assignWork(s: GameState, tasks: Task[], day: number) {
       if (wu <= 0) continue
       if (task.status === 'queued') transition(task, { status: 'inProgress' })
       task.assignedEmployeeIds.push(a.e.id)
-      assignments.push({ task, e: a.e, wu, quality: quality(a.e, task, rooms.get(a.e)!) })
+      assignments.push({ task, e: a.e, wu, quality: clamp(quality(a.e, task, rooms.get(a.e)!) +
+        (juniors.has(a.e.id) ? balance.career.mentorQuality : 0)) })
       a.time = Math.max(0, a.time - wu / cap)
       a.work = roundWU(a.work + wu)
       remaining = roundWU(remaining - wu)
     }
   }
-  return { staff, assignments }
+  return { staff, assignments, juniors }
 }
 
 export function progressWork(plan: ReturnType<typeof assignWork>, day: number, onComplete: (task: Task) => void) {
@@ -51,6 +56,13 @@ export function progressWork(plan: ReturnType<typeof assignWork>, day: number, o
     task.contributions.push({ employeeId: e.id, wu, quality })
     if (task.completedWU === task.requiredWU) {
       transition(task, { status: 'completed', closedDay: day })
+      for (const c of task.contributions) {
+        const member = plan.staff.find(a => a.e.id === c.employeeId)?.e
+        if (member) {
+          const bonus = plan.juniors.has(member.id) ? balance.career.mentorExp : 0
+          member.experience = roundWU(member.experience + c.wu * balance.staff.expPerWU * (1 + bonus))
+        }
+      }
       onComplete(task)
     }
   }

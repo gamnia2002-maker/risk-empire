@@ -6,8 +6,12 @@ import { attributes } from './attributes'
 import { modifier } from './traits'
 import { check, purchase, rate } from '../economy/ledger'
 import { transition } from '../tasks/taskMachine'
+import { freeSeat } from '../progression/floors'
 
-export const newHire = { fatigue: b.initial.fatigue, morale: b.initial.morale, exp: 0, growthThisMonth: 0,
+export { freeSeat }
+
+export const newHire = { rank: 'assistant' as const, experience: 0, isDepartmentHead: false,
+  fatigue: b.initial.fatigue, morale: b.initial.morale, exp: 0, growthThisMonth: 0,
   forcedRestDay: null, floorId: 1 }
 
 export function refreshCandidates(s: GameState, next: () => number) {
@@ -24,17 +28,13 @@ export function refreshCandidates(s: GameState, next: () => number) {
   })
 }
 
-export function freeSeat(s: GameState) {
-  return s.office.floors[0].seatIds.find(id => !s.employees.some(e => e.seatId === id))
-}
-
 export function hire(s: GameState, id: string, department: Department, commandId: string) {
   const candidate = s.candidates.find(c => c.id === id)
-  const seatId = freeSeat(s)
-  check(candidate && seatId, 'Candidate or seat unavailable')
+  const seat = freeSeat(s)
+  check(candidate && seat, 'Candidate or seat unavailable')
   purchase(s, commandId, 'recruitment', rate(candidate.salary, b.staff.hiringCostBps))
   const focus = supports(department, candidate.specialty) ? {} : training(candidate.attributes, department)
-  s.employees.push({ ...candidate, ...focus, ...newHire, department, seatId, hiredDay: s.gameDay })
+  s.employees.push({ ...candidate, ...focus, ...newHire, department, ...seat, hiredDay: s.gameDay })
   s.candidates = s.candidates.filter(c => c !== candidate)
 }
 
@@ -48,6 +48,7 @@ export function reassignOrFire(s: GameState, id: string, department?: Department
     s.employees = s.employees.filter(x => x !== e)
   } else {
     if (department === e.department) return
+    e.isDepartmentHead = false
     e.department = department
     if (!supports(department, e.specialty)) Object.assign(e, training(e.attributes, department))
   }

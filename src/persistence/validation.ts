@@ -1,3 +1,6 @@
+import { evaluateCompanyLevel } from '../engine/employees/career'
+import { bonusPolicies, ranks } from '../data/career'
+import { decor } from '../data/office'
 import { balance as b } from '../data/balance'
 import { assertInvariants } from '../engine/invariants'
 import { check } from '../engine/economy/ledger'
@@ -66,6 +69,8 @@ const ar = { receivableId: text }
 const expense = { sourceId: text }
 const slot: Rule = x => text(x) && /^(desk-[1-9]\d*|coffee-[12]|itSystem|meetingRoom|claimRoom)$/.test(String(x))
 const desk = { slotId: slot, employeeId: text }
+const bonus = one(...Object.keys(bonusPolicies))
+const floorNumber = one(1,2,3,4)
 const schema = shape({
   schemaVersion: one(SCHEMA_VERSION), gameVersion: text, saveId: text, revision: nat, initialSeed: uint, rngState: uint,
   gameDay: nat, nextSequence: pos, speed: one(0,1,3), resumeSpeed: one(1,3), processedCommandIds: ids,
@@ -75,7 +80,8 @@ const schema = shape({
     crisisSinceDay: nullable(nat), status: one('operating','crisis','bankrupt') }),
   departmentPriorities: shape(Object.fromEntries(departments.map(d => [d, priority]))),
   candidates: list(shape(candidate)),
-  employees: list(shape({ ...candidate, department, hiredDay: nat, fatigue: score, morale: score, exp: between(0,max),
+  annualBonusPolicy: bonus, lastBonusPolicy: nullable(bonus),
+  employees: list(shape({ ...candidate, rank: one(...ranks.map(r => r.id)), experience: between(0,max), isDepartmentHead: bool, department, hiredDay: nat, fatigue: score, morale: score, exp: between(0,max),
     growthThisMonth: between(0,b.staff.monthlyGrowthCap,true), forcedRestDay: nullable(nat), floorId: pos, seatId: text })),
   clients: list(shape({ id: text, name: text, industry, size: one(...Object.keys(b.sizes)), trust: score,
     taskForce: ids, renewalStrategy: nullable(one(...Object.keys(renewalLabels))),
@@ -99,6 +105,7 @@ const schema = shape({
   ledger: list(variant('kind', { transactionKey: text, day: nat, amount: pos }, {
     revenue: ar, collection: ar, writeOff: ar, payroll: expense, personnelCost: expense, rent: expense,
     overhead: expense, maintenance: expense, recruitment: expense, equipment: expense, expansion: expense,
+    floorExpansion: expense, decor: expense, annualBonus: expense,
     eventExpense: expense, eventIncome: expense, reversal: { reversesKey: text },
   })),
   receivables: list(variant('status', { id: text, revenueKey: text, amount: nat, recognizedDay: nat, dueDay: nat,
@@ -108,9 +115,10 @@ const schema = shape({
     ergonomic: desk, dualMonitor: desk, coffeeBar: { slotId: one('coffee-1','coffee-2') },
     itSystem: { slotId: one('itSystem') }, meetingRoom: { slotId: one('meetingRoom') }, claimRoom: { slotId: one('claimRoom') },
   })),
-  office: shape({ id: text, expanded: bool, floors: list(shape({ id: pos, status: one('active','locked'),
+  office: shape({ id: text, unlockedFloors: list(floorNumber), headcountCap: pos,
+    decor: list(shape({ decorId: one(...Object.keys(decor)), floor: floorNumber })), expanded: bool, floors: list(shape({ id: pos, status: one('active','locked'),
     seatIds: ids, slotIds: list(slot), departments: list(department) })) }),
-  progression: shape({ level: one(1,2,3), expansionUnlocked: bool, specializationAchievement: bool,
+  progression: shape({ level: one(1,2,3,4,5), expansionUnlocked: bool, specializationAchievement: bool,
     branches: list(shape({ department, focus: one(...lines,...Object.keys(b.industries)), floorId: pos })) }),
 })
 
@@ -127,8 +135,7 @@ function references(s: SavePayload) {
     unique(table.map(x => x.id))
   const floor = s.office.floors[0]
   const capacity = s.office.expanded ? b.office.expandedSeats : b.office.seats
-  check(floor?.id === 1 && floor.status === 'active' && floor.seatIds.length === capacity &&
-    s.office.floors.slice(1).every(f => f.status === 'locked'), 'Invalid office')
+  check(floor?.id === 1 && floor.status === 'active' && floor.seatIds.length === b.office.seats, 'Invalid office')
   for (const f of s.office.floors) {
     unique(f.seatIds)
     unique(f.slotIds)
@@ -142,7 +149,7 @@ function references(s: SavePayload) {
   const staff = new Map(s.employees.map(e => [e.id,e]))
   const knownEmployee = (id: string) => staff.has(id) || b.initial.employees.some(e => e.id === id) ||
     (/^candidate-[1-9]\d*$/.test(id) && Number(id.slice(10)) < s.nextSequence && !s.candidates.some(c => c.id === id))
-  for (const e of staff.values()) check(e.hiredDay <= day && e.floorId === 1 && floor.seatIds.includes(e.seatId) &&
+  for (const e of staff.values()) check(e.hiredDay <= day && s.office.floors[e.floorId - 1]?.seatIds.includes(e.seatId) &&
     floor.departments.includes(e.department) && (e.forcedRestDay === null || e.forcedRestDay > day), 'Invalid employee')
   unique(s.equipment.map(i => i.slotId))
   unique(s.equipment.flatMap(i => 'employeeId' in i ? [i.employeeId] : []))
@@ -210,9 +217,8 @@ function references(s: SavePayload) {
       (e.status === 'resolved' ? e.resolvedDay >= e.createdDay && e.resolvedDay <= day && e.targetEmployeeIds.every(knownEmployee) :
         e.targetEmployeeIds.every(id => staff.has(id))), 'Invalid event')
   }
-  check(s.office.expanded === s.ledger.some(e => e.kind === 'expansion'), 'Inconsistent expansion')
-  check(s.progression.expansionUnlocked === (s.progression.level >= 2) &&
-    s.progression.specializationAchievement === (s.progression.level === 3), 'Inconsistent unlocks')
+  check(s.progression.level === evaluateCompanyLevel(s).level &&
+    (!s.progression.specializationAchievement || s.progression.expansionUnlocked), 'Inconsistent unlocks')
   const c = s.company
   check(c.cash >= 0 ? c.status === 'operating' && c.crisisSinceDay === null :
     c.crisisSinceDay !== null && c.crisisSinceDay <= day &&

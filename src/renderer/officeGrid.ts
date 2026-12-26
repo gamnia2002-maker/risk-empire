@@ -1,3 +1,4 @@
+import type { Floor, DecorId } from '../data/office'
 import { balance } from '../data/balance'
 import type { Department, EquipmentType, EquipmentSlotId } from '../engine/types'
 import { key, type Point } from './isometric'
@@ -16,7 +17,7 @@ export const zoneAt = (p: Point) =>
 export const coffee = { x: 1, y: 5 }
 export const meeting = { x: 10, y: 1 }
 export const breakSpots = [coffee, { x: 1, y: 3 }, { x: 1, y: 4 }, { x: 1, y: 6 }]
-export const meetingSpots = [meeting, { x: 9, y: 1 }, { x: 11, y: 1 }, { x: 9, y: 2 }]
+export const meetingSpots = [meeting, { x: 9, y: 1 }, { x: 11, y: 1 }, { x: 12, y: 1 }]
 
 // Workstation anchors are defaults. Installed upgrades follow their assignee.
 export const equipmentSlots = {
@@ -30,16 +31,39 @@ export const equipmentSlots = {
 export const pads = [
   { ...equipmentSlots.coffeeBar, slotId: 'coffee-1' },
   { x: 0, y: 6, slotId: 'coffee-2' },
-  ...(['meetingRoom', 'claimRoom', 'itSystem'] as const).map((slotId) => ({ ...equipmentSlots[slotId], slotId })),
+  ...(['meetingRoom', 'claimRoom', 'itSystem'] as const).map((slotId) => ({
+    ...equipmentSlots[slotId],
+    slotId,
+  })),
 ] satisfies (Point & { slotId: EquipmentSlotId })[]
 
-export function createOfficeGrid(expanded: boolean) {
+export const decorSlots = {
+  artWall: { x: 3, y: 0 },
+  sofa: { x: 6, y: 12 },
+  plants: { x: 12, y: 6 },
+  reception: { x: 10, y: 12 },
+  trophies: { x: 0, y: 2 },
+  lamp: { x: 7, y: 0 },
+} satisfies Record<DecorId, Point>
+
+export function createOfficeGrid(expanded: boolean, floor: Floor = 1, seatIds?: string[]) {
   const count = expanded ? balance.office.expandedSeats : balance.office.seats
-  const seats = Array.from({ length: count }, (_, i) => {
+  // 每組座位在四個部門各配置一席，二樓採對角排列。
+  const offsets = [
+    [1, 2],
+    [3, floor === 2 ? 4 : 2],
+    [1, 4],
+    [3, 4],
+    [2, 2],
+    [2, 4],
+    [4, 2],
+  ] as const
+  const seats = Array.from({ length: seatIds?.length ?? count }, (_, i) => {
     const zone = zones[i % 4]!
-    const x = zone.x + (i % 8 < 4 ? 1 : 3)
-    const y = zone.y + (i < 8 ? 2 : 4)
-    return { x, y, seatId: 'seat-' + (i + 1), interaction: { x, y: y - 1 } }
+    const [dx, dy] = offsets[Math.floor(i / zones.length)]!
+    const x = zone.x + dx
+    const y = zone.y + dy
+    return { x, y, seatId: seatIds?.[i] ?? 'seat-' + (i + 1), interaction: { x, y: y - 1 } }
   })
   const partitions = zones.flatMap((z) =>
     (z.department === 'RI' ? [1] : [1, 2, 3]).map((dx) => ({ x: z.x + dx, y: z.y })),
@@ -62,7 +86,15 @@ export function createOfficeGrid(expanded: boolean) {
     { x: 9, y: 0 },
     { x: 10, y: 0 },
   ]
-  const obstacles = [...seats, ...partitions, ...plants, ...pads, ...lounge, ...table]
+  const obstacles = [
+    ...seats,
+    ...partitions,
+    ...plants,
+    ...pads,
+    ...lounge,
+    ...table,
+    ...Object.values(decorSlots),
+  ]
   const blocked = new Set(obstacles.map(key))
   const walkable = (p: Point) =>
     Number.isInteger(p.x) &&
@@ -72,6 +104,6 @@ export function createOfficeGrid(expanded: boolean) {
     p.x < size &&
     p.y < size &&
     !blocked.has(key(p))
-  return { expanded, seats, partitions, plants, lounge, table, obstacles, walkable }
+  return { floor, expanded, seats, partitions, plants, lounge, table, obstacles, walkable }
 }
 export type OfficeGrid = ReturnType<typeof createOfficeGrid>

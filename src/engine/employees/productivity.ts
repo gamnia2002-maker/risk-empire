@@ -1,5 +1,6 @@
 import { balance } from '../../data/balance'
 import type { Employee, Equipment, Task } from '../types'
+import { rankIndex } from './career'
 import { modifier } from './traits'
 import { clamp, gainExperience, roundWU, skill } from './attributes'
 
@@ -17,7 +18,7 @@ export function dailyCapacity(e: Employee, task?: Task, equipment: Equipment[] =
     if (task?.placementId && (task.department === 'CE' || task.department === 'RI') &&
       item.type === 'meetingRoom') bonus += eq.meetingRoom.ceRiCollaborationBonus
   }
-  return roundWU(Math.min(f.maxWU, f.baseWU * (f.abilityBase + f.abilityFactor * skill(e)) *
+  return roundWU(Math.min(f.maxWU, f.baseWU * (1 + rankIndex(e) * balance.career.efficiencyPerRank) * (f.abilityBase + f.abilityFactor * skill(e)) *
     (f.moraleBase + f.moraleFactor * e.morale) * (1 + f.fatigueFactor * e.fatigue) *
     (1 + Math.min(bonus, balance.equipmentLimits.efficiencyBonus)) * clamp(multiplier, ...balance.traitLimits.wu)))
 }

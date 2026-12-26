@@ -2,6 +2,7 @@ import type { Attribute, ClientSize, Department, DepartmentTasks, RevenueSource 
 import { employees } from './employees'
 import { industries, industryOrder } from './industries'
 import { traits } from './traits'
+import { floors } from './office'
 import { equipment } from './equipment'
 
 const daysPerMonth = 30
@@ -58,6 +59,7 @@ export const balance = {
     Operation: { OPS: 0.4, INS: 0.25, ANA: 0.2, TEAM: 0.15 },
     management: { LEAD: 0.5, TEAM: 0.3, REL: 0.2 },
   } satisfies Record<Department | 'management', Partial<Record<Attribute, number>>>,
+  career: { raiseBps: 350, efficiencyPerRank: 0.025, coordination: 0.05, mentorExp: 0.25, mentorQuality: 6 },
   staff: {
     attributeRange: [1, 100], scoreRange: [0, 100], baseWU: 10, maxWU: 25, wuDecimals: 2,
     abilityBase: 0.5, abilityFactor: 0.01, moraleBase: 0.7, moraleFactor: 0.006,
@@ -80,7 +82,7 @@ export const balance = {
     capacity_push: { chance: 0.1, priceBps: 400, brokerageBps: -40, win: 0, loss: -1 },
   },
   success: {
-    new: { range: [0.15, 0.95], base: 0.1, skill: 0.005, reputation: 0.003, quality: 0.002 },
+    new: { range: [0.15, 0.95], base: 0.123, skill: 0.005, reputation: 0.003, quality: 0.002 },
     renewal: { range: [0.1, 0.98], base: 0.18, trust: 0.004, skill: 0.002, quality: 0.002 },
     capacity: { range: [0.15, 0.95], base: 0.15, skill: 0.006, market: 0.002 },
     error: { range: [0.01, 0.25], base: 0.2, quality: -0.002 },
@@ -90,7 +92,7 @@ export const balance = {
     trustByMinQuality: [[85, 10], [70, 6], [50, 2], [30, -5], [0, -10]] },
   equipment,
   equipmentLimits: { efficiencyBonus: 0.25, qualityBonus: 10, stackCoffeeRecovery: false },
-  office: { activeFloor: 1, seats: 8, expandedSeats: 16, expansionCost: 600_000, expandedRent: 100_000 },
+  office: { activeFloor: 1, seats: floors[1].cap, expandedSeats: floors[2].cap, expansionCost: floors[2].cost, expandedRent: rent + floors[2].rent },
   unlocks: {
     level2: { employees: 8, reputation: 55, postExpansionReserveMonths: 3 },
     level3: { employees: 12, reputation: 70, positiveCumulativeProfitMonths: 3 },

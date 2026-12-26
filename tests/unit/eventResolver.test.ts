@@ -14,6 +14,17 @@ function scenario(id: EventTemplateId) {
   const p = s.policies[0]!
   const e = s.employees[0]!
   const day = s.gameDay = 5
+  if (id === 'E37') { e.rank = 'senior_specialist'; e.experience = 260 }
+  if (id === 'E38') e.morale = 40
+  if (id === 'E39') { e.rank = 'department_head'; e.experience = 1050; e.isDepartmentHead = true }
+  if (id === 'E40') s.gameDay = 345
+  if (id === 'E41') return applyCommand(s, { type:'EXPAND_FLOOR', floor:2, commandId:'expand' })
+  if (id === 'E42') {
+    let full = s
+    for (const c of s.candidates.slice(0,4))
+      full = applyCommand(full, { type:'hireEmployee', candidateId:c.id, department:'RI', commandId:c.id })
+    return full
+  }
   if (id === 'E32') c.size = 'large'
   const setup = { E25:'E15', E26:'E14', E27:'E16', E28:'E15', E29:'E18', E30:'E10',
     E31:'E21', E32:'E06', E34:'E11', E35:'E05', E36:'E06' } satisfies Partial<Record<EventTemplateId, EventTemplateId>>
@@ -54,9 +65,9 @@ function scenario(id: EventTemplateId) {
 }
 
 const ids = Object.keys(events) as EventTemplateId[]
-test('catalog contains exactly 36 events and 79 options', () => {
-  expect(ids).toHaveLength(36)
-  expect(ids.flatMap(id => Object.keys(events[id].options))).toHaveLength(79)
+test('catalog contains exactly 42 events and 91 options', () => {
+  expect(ids).toHaveLength(42)
+  expect(ids.flatMap(id => Object.keys(events[id].options))).toHaveLength(91)
 })
 for (const id of ids) for (const optionId of Object.keys(events[id].options) as EventOptionId[]) {
   test(id + ' ' + optionId + ' resolves once, replays and saves', () => {
@@ -84,7 +95,7 @@ for (const id of ids) for (const optionId of Object.keys(events[id].options) as 
       expect(result.policies).toEqual(s.policies)
     }
     assertInvariants(result)
-    validateSave({ ...result, schemaVersion: 2, gameVersion: '0.3.0', saveId: 'events', revision: 1 })
+    validateSave({ ...result, schemaVersion: 3, gameVersion: '0.5.0', saveId: 'events', revision: 1 })
   })
 }
 

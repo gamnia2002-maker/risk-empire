@@ -1,5 +1,5 @@
 import type { GameState, LedgerEntry } from '../types'
-import { gameMonth } from '../clock'
+import { gameMonth, gameYear } from '../clock'
 
 export function check(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message)
@@ -22,6 +22,9 @@ export function cashDelta(entry: LedgerEntry, prior: ReadonlyMap<string, LedgerE
         key === 'reversal:' + entry.reversesKey, 'Invalid reversal')
       return -cashDelta(original, prior)
     }
+    case 'annualBonus': case 'floorExpansion': case 'decor':
+      check(kind === 'annualBonus' ? key === 'annual_bonus_y' + gameYear(day) : key === entry.sourceId, '交易鍵無效')
+      return -amount
     case 'equipment': case 'expansion': case 'recruitment':
       check(key === 'purchase:' + entry.sourceId, 'Invalid purchase')
       return -amount

@@ -1,3 +1,6 @@
+import { floors, decor, type Floor } from '../data/office'
+import { bonusPolicies, ranks, type BonusPolicy } from '../data/career'
+import { floorSeats } from './progression/floors'
 import { balance } from '../data/balance'
 import { supports, validTeam } from './brokerage'
 import { attributes } from './employees/attributes'
@@ -26,6 +29,10 @@ export function replayLedger(s: GameState) {
   const balances = new Map<string, number>()
   const last = new Map<string, LedgerEntry>()
   let cash: number = balance.initial.cash
+  let rent: number = balance.finance.rent
+  let top = 1
+  const placed = new Set<string>()
+  let lastBonus: BonusPolicy | null = null
   let day = 0
   for (const entry of s.ledger) {
     const key = entry.transactionKey
@@ -55,17 +62,31 @@ export function replayLedger(s: GameState) {
       balances.set(r.id, amount)
       last.set(r.id, entry)
     } else if ('sourceId' in e) {
-      if (e.kind === 'eventExpense' || e.kind === 'eventIncome') {
+      if (e.kind === 'annualBonus') {
+        const policy = e.sourceId as BonusPolicy
+        check(monthlySalaries.has(e.day) && e.day > 0 && e.day % balance.time.daysPerYear === 0 && Object.hasOwn(bonusPolicies, policy) &&
+          e.amount === Math.max(1, rate(monthlySalaries.get(e.day) ?? 0, bonusPolicies[policy].bps)), '年終獎金金額錯誤')
+        lastBonus = policy
+      } else if (e.kind === 'floorExpansion' || e.kind === 'expansion') {
+        const floor = ++top as Floor
+        check(floors[floor] && e.amount === floors[floor].cost && (e.kind === 'expansion'
+          ? floor === 2 && s.processedCommandIds.includes(e.sourceId)
+          : key === 'floor_expand_' + floor), '擴建紀錄錯誤')
+        rent += floors[floor].rent
+      } else if (e.kind === 'decor') {
+        const item = s.office.decor.find(i => key === `decor_${i.decorId}_f${i.floor}`)
+        check(item && item.floor <= top && e.amount === decor[item.decorId].cost, '家具紀錄錯誤')
+        placed.add(key)
+      } else if (e.kind === 'eventExpense' || e.kind === 'eventIncome') {
         const event = s.events.history.find(x => x.eventInstanceId === e.sourceId)
         check(event && event.resolvedDay === e.day && event.resolvedEffects.some(x => x.code === 'CASH' &&
           x.delta === (e.kind === 'eventIncome' ? e.amount : -e.amount)), 'Unverified event cash')
-      } else if (e.kind === 'equipment' || e.kind === 'expansion' || e.kind === 'recruitment') {
+      } else if (e.kind === 'equipment' || e.kind === 'recruitment') {
         check(s.processedCommandIds.includes(e.sourceId), 'Unknown purchase')
         if (e.kind === 'equipment') {
           const item = s.equipment.find(i => i.id === e.sourceId)
           check(item && item.purchasedDay === e.day && e.amount === balance.equipment[item.type].cost, 'Invalid equipment cost')
         }
-        if (e.kind === 'expansion') check(s.office.expanded && e.amount === balance.office.expansionCost, 'Invalid expansion')
       } else if (e.kind === 'payroll' && !reversed) {
         const employee = s.employees.find(x => x.id === e.sourceId)
         // Departed staff are absent from the roster, but retain their original payroll IDs.
@@ -74,8 +95,7 @@ export function replayLedger(s: GameState) {
         monthlySalaries.set(e.day, (monthlySalaries.get(e.day) ?? 0) + e.amount)
       } else if (e.kind === 'rent' || e.kind === 'overhead' || e.kind === 'personnelCost') {
         check(e.sourceId === s.office.id, 'Unknown office')
-        if (e.kind === 'rent') check(e.amount === balance.finance.rent ||
-          (s.office.expanded && e.amount === balance.office.expandedRent), 'Invalid rent')
+        if (e.kind === 'rent') check(e.amount === rent, 'Invalid rent')
         if (e.kind === 'overhead') check(e.amount === balance.finance.overhead, 'Invalid overhead')
         if (e.kind === 'personnelCost') check(e.amount === rate(monthlySalaries.get(e.day) ?? 0,
           balance.finance.personnelCostBps), 'Invalid personnel cost')
@@ -86,6 +106,8 @@ export function replayLedger(s: GameState) {
     }
     prior.set(key, entry)
   }
+  check(lastBonus === s.lastBonusPolicy && top === s.office.unlockedFloors.length &&
+    placed.size === s.office.decor.length, '辦公室或獎金紀錄不符')
   check(cash === s.company.cash, 'Cash mismatch')
   for (const r of records.values()) {
     const end = last.get(r.id)
@@ -101,6 +123,21 @@ export function replayLedger(s: GameState) {
 
 export function assertInvariants(s: GameState) {
   finite(s)
+  const { unlockedFloors, headcountCap, expanded } = s.office
+  check(unlockedFloors.length === s.office.floors.length && expanded === (unlockedFloors.length > 1) &&
+    headcountCap === floors[unlockedFloors.at(-1)!].cap && unlockedFloors.every((n, i) => {
+      const f = s.office.floors[i]!
+      const seats = floorSeats(n)
+      return n === i + 1 && f.id === n && f.status === 'active' && f.seatIds.length === seats.length &&
+        seats.every((seat, index) => f.seatIds[index] === seat)
+    }), '樓層配置錯誤')
+  check(s.employees.every(e => ranks.some(r => r.id === e.rank && e.experience >= r.experience)),
+    '職級與經驗不符')
+  const heads = s.employees.filter(e => e.isDepartmentHead)
+  check(heads.every(e => e.rank === 'department_head') && new Set(heads.map(e => e.department)).size === heads.length,
+    '主管指派錯誤')
+  check(s.employees.every(e => s.office.floors[e.floorId - 1]?.seatIds.includes(e.seatId)) &&
+    new Set(s.employees.map(e => e.seatId)).size === s.employees.length, '座位配置錯誤')
   for (const c of s.clients) check(validTeam(s, c.taskForce), 'Invalid task force')
   for (const e of s.employees) check(supports(e.department, e.specialty), 'Invalid specialty')
   for (const e of [...s.employees, ...s.candidates])

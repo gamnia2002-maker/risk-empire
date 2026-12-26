@@ -1,7 +1,10 @@
+import { floors } from '../data/office'
 import { employees } from '../data/employees'
 import { training } from '../engine/brokerage'
 import { createInitialState } from '../engine/simulation'
 import { SCHEMA_VERSION, type GameState } from '../engine/types'
+
+export { SAVE_SCHEMA_VERSION } from '../engine/types'
 
 export function migrate(input: unknown): unknown {
   if (!input || typeof input !== 'object' || !('schemaVersion' in input)) throw new Error('Missing schema')
@@ -9,17 +12,28 @@ export function migrate(input: unknown): unknown {
   if (input.schemaVersion === 0 && Object.keys(input).length === 4 &&
     'saveId' in input && 'revision' in input && 'gameVersion' in input)
     return { ...createInitialState(1), ...input, schemaVersion: SCHEMA_VERSION }
-  if (input.schemaVersion !== 1) throw new Error('Unsupported save schema')
-  // Only supply missing fields. The complete migrated snapshot still goes through schema and ledger checks.
+  if (input.schemaVersion !== 1 && input.schemaVersion !== 2) throw new Error('Unsupported save schema')
+  // 舊版擴建將座位編到第 16 號，搬移座位時保留設備格位與原交易鍵。
   const old = input as unknown as GameState
-  return { ...input, schemaVersion: SCHEMA_VERSION,
+  const expanded = old.office.expanded
+  const hq = old.office.floors[0]
+  const upstairs = hq.seatIds.slice(floors[1].cap)
+  const office = { ...old.office, unlockedFloors: expanded ? [1, 2] : [1], decor: [],
+    headcountCap: floors[expanded ? 2 : 1].cap,
+    floors: expanded ? [{ ...hq, seatIds: hq.seatIds.slice(0, floors[1].cap) },
+      { id: 2, status: 'active', seatIds: upstairs, slotIds: [], departments: [...hq.departments] }]
+      : [hq] }
+  return { annualBonusPolicy: 'market', lastBonusPolicy: null, ...input, office,
+    progression: { ...old.progression, level: 1 }, schemaVersion: SCHEMA_VERSION,
     employees: old.employees.map(e => {
       const original = employees.find(x => x.id === e.id && x.department === e.department)
       const defaults = original ? { specialty: original.specialty, specialtyProficiency: original.specialtyProficiency }
         : training(e.attributes, e.department)
-      return { ...defaults, ...e }
+      return Object.assign({ rank: 'assistant', experience: e.exp, isDepartmentHead: false },
+        input.schemaVersion === 1 ? defaults : {}, e,
+        { floorId: expanded && upstairs.includes(e.seatId) ? 2 : e.floorId })
     }),
-    candidates: old.candidates.map(c => ({ ...training(c.attributes), ...c })),
-    clients: old.clients.map(c => Object.assign({ taskForce: [], renewalStrategy: null, riNegotiation: null }, c)),
+    candidates: input.schemaVersion === 2 ? old.candidates : old.candidates.map(c => ({ ...training(c.attributes), ...c })),
+    clients: input.schemaVersion === 2 ? old.clients : old.clients.map(c => Object.assign({ taskForce: [], renewalStrategy: null, riNegotiation: null }, c)),
   }
 }
