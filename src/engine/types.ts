@@ -1,0 +1,267 @@
+export type GameSpeed = 0 | 1 | 3
+export type Department = 'CE' | 'RI' | 'Claim' | 'Operation'
+export type Attribute = 'BD' | 'INS' | 'NEG' | 'ANA' | 'REL' | 'OPS' | 'TEAM' | 'LEAD'
+export type Trait = 'T01' | 'T02' | 'T03' | 'T04' | 'T05' | 'T06'
+  | 'T07' | 'T08' | 'T09' | 'T10' | 'T11' | 'T12'
+export type Industry = 'semiconductor' | 'logistics' | 'renewables' | 'manufacturing'
+export type ClientSize = 'small' | 'medium' | 'large'
+export type PolicyLine = 'property' | 'marine' | 'liability' | 'engineering'
+export type Money = number // safe integer NT$
+export type BasisPoints = number // integer, 10_000 = 100%
+
+export interface Candidate {
+  id: string
+  name: string
+  attributes: Record<Attribute, number>
+  trait: Trait | null
+  salary: Money
+}
+
+export interface Employee extends Candidate {
+  department: Department
+  hiredDay: number
+  fatigue: number
+  morale: number
+  exp: number
+  growthThisMonth: number
+  forcedRestDay: number | null
+  floorId: number
+  seatId: string
+}
+
+export interface Client {
+  id: string
+  name: string
+  industry: Industry
+  size: ClientSize
+  trust: number
+  activePolicyIds: [] | [string]
+  status: 'prospect' | 'active' | 'lost'
+}
+
+export interface Opportunity {
+  id: string
+  clientId: string
+  createdDay: number
+  expiresDay: number
+  status: 'open' | 'won' | 'lost' | 'expired'
+  difficulty: number
+  quality: number
+  successModifier: number
+}
+
+export interface Policy {
+  id: string
+  clientId: string
+  term: number
+  lines: [PolicyLine, ...PolicyLine[]]
+  premium: Money
+  commissionBps: BasisPoints
+  startDay: number
+  expiryDay: number
+  status: 'proposal' | 'active' | 'expired' | 'declined' | 'cancelled'
+  clientConfirmed: boolean
+  insurerConfirmed: boolean
+  operationConfirmed: boolean
+  placementId: string | null
+  commissionStatus: 'pending' | 'recognizedBeforeStart' | 'recognized'
+  renewalTaskId: string | null
+}
+
+export interface Placement {
+  id: string
+  policyId: string
+  term: number
+  kind: 'facultative' | 'treaty'
+  mandateId: string
+  incomeEligible: boolean
+  cededPremium: Money
+  brokerageBps: BasisPoints
+  status: 'requested' | 'negotiating' | 'confirmed' | 'failed'
+  operationConfirmed: boolean
+}
+
+export interface DepartmentTasks {
+  CE: 'acquisition' | 'interview' | 'proposal' | 'confirmation' | 'renewal' | 'maintenance' | 'consulting'
+  RI: 'riskReview' | 'marketContact' | 'negotiation'
+  Claim: 'ordinaryClaim' | 'majorClaim'
+  Operation: 'placementCheck' | 'policyCheck' | 'administration' | 'commissionCheck' | 'correction'
+}
+export type TaskType = DepartmentTasks[Department]
+export type Priority = 0 | 1 | 2 | 3 | 4
+export const taskTransitions = {
+  queued: ['inProgress', 'cancelled'],
+  inProgress: ['queued', 'waiting', 'completed', 'cancelled'],
+  waiting: ['queued', 'completed', 'cancelled'],
+  completed: [],
+  cancelled: [],
+} as const
+export type TaskStatus = keyof typeof taskTransitions
+type TaskAssignment = {
+  [D in Department]: { department: D; type: DepartmentTasks[D] }
+}[Department]
+
+export type Task = TaskAssignment & {
+  id: string
+  caseId: string
+  clientId: string
+  policyId: string | null
+  placementId: string | null
+  priority: Priority
+  createdDay: number
+  sequence: number
+  dueDay: number
+  complexity: number
+  requiredWU: number
+  completedWU: number
+  contributions: { employeeId: string; wu: number; quality: number }[]
+  assignedEmployeeIds: string[]
+  qualityModifier: number
+  successModifier: number
+  agreedFee?: Money
+} & (
+  | { status: 'queued' | 'inProgress' }
+  | { status: 'waiting'; reason: 'client' | 'insurer' | 'market' | 'documents' | 'delay'; reviewDay: number }
+  | { status: 'completed' | 'cancelled'; closedDay: number }
+)
+
+export type RevenueSource =
+  | { kind: 'new' | 'renewal'; policyId: string; term: number }
+  | { kind: 'brokerage'; placementId: string }
+  | { kind: 'fee'; serviceId: string }
+
+export type Receivable = {
+  id: string
+  source: RevenueSource
+  revenueKey: string
+  amount: Money
+  recognizedDay: number
+  dueDay: number
+} & (
+  | { status: 'open' }
+  | { status: 'collected' | 'writtenOff'; settlementKey: string; settledDay: number }
+)
+
+export type LedgerEntry = Readonly<{
+  transactionKey: string
+  day: number
+  amount: Money
+} & (
+  | { kind: 'revenue' | 'collection' | 'writeOff'; receivableId: string }
+  | { kind: 'payroll' | 'personnelCost' | 'rent' | 'overhead' | 'maintenance'
+      | 'recruitment' | 'equipment' | 'expansion' | 'eventExpense' | 'eventIncome'; sourceId: string }
+  | { kind: 'reversal'; reversesKey: string }
+)>
+
+type Digit = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
+export type EventTemplateId = `E0${Digit}` | `E1${0 | Digit}` | `E2${0 | 1 | 2 | 3 | 4}`
+export type EventOptionId = 'A' | 'B' | 'C'
+export type EventEffect =
+  | { code: 'CASH' | 'REP' | 'RISK' | 'MKT' | 'CULT'; delta: number }
+  | { code: 'TR' | 'MOR' | 'FAT' | 'WU' | 'PP' | 'quality' | 'delayDays'
+      | 'restDays' | 'recheckDays' | 'salaryBps' | 'revenueBps' | 'agreedFee'
+      targetId: string; delta: number }
+
+interface EventContext {
+  eventInstanceId: string
+  templateId: EventTemplateId
+  caseId: string | null
+  major: boolean
+  targetClientId: string | null
+  targetEmployeeIds: string[]
+  targetDepartmentIds: Department[]
+  targetTaskIds: string[]
+  createdDay: number
+  dueDay: number | null
+}
+export type PendingEvent = EventContext & {
+  status: 'queued' | 'pending'
+  selectedOptionId: null
+  resolvedEffects: []
+  resolvedDay: null
+}
+export type EventHistory = EventContext & {
+  status: 'resolved'
+  selectedOptionId: EventOptionId
+  resolvedEffects: EventEffect[]
+  resolvedDay: number
+}
+export type GameEvent = PendingEvent | EventHistory
+
+export type Workstation = 'ergonomic' | 'dualMonitor'
+export type SharedEquipment = 'coffeeBar' | 'itSystem' | 'meetingRoom' | 'claimRoom'
+export type EquipmentType = Workstation | SharedEquipment
+export type EquipmentSlotId = `desk-${number}` | 'coffee-1' | 'coffee-2' | Exclude<SharedEquipment, 'coffeeBar'>
+export type Installation =
+  | { type: Workstation; slotId: `desk-${number}`; employeeId: string }
+  | { type: 'coffeeBar'; slotId: 'coffee-1' | 'coffee-2' }
+  | { [K in Exclude<SharedEquipment, 'coffeeBar'>]: { type: K; slotId: K } }[Exclude<SharedEquipment, 'coffeeBar'>]
+export type Equipment = Installation & { id: string; floorId: number; purchasedDay: number }
+
+export interface OfficeFloor {
+  id: number
+  status: 'active' | 'locked'
+  seatIds: string[]
+  slotIds: EquipmentSlotId[]
+  departments: Department[]
+}
+export interface UnlockState {
+  level: 1 | 2 | 3
+  expansionUnlocked: boolean
+  specializationAchievement: boolean
+  branches: { department: Department; focus: Industry | PolicyLine; floorId: number }[]
+}
+
+export interface GameState {
+  initialSeed: number
+  rngState: number
+  gameDay: number
+  nextSequence: number
+  speed: GameSpeed
+  resumeSpeed: 1 | 3
+  company: {
+    name: string
+    cash: Money
+    liabilities: Money
+    reputation: number
+    marketRelationship: number
+    culture: number
+    operationalRisk: number
+    marketMultiplier: number
+    crisisSinceDay: number | null
+    status: 'operating' | 'crisis' | 'bankrupt'
+  }
+  departmentPriorities: Record<Department, Priority>
+  employees: Employee[]
+  candidates: Candidate[]
+  clients: Client[]
+  opportunities: Opportunity[]
+  policies: Policy[]
+  placements: Placement[]
+  tasks: Task[]
+  events: {
+    pending: PendingEvent[]
+    priorityQueue: PendingEvent[]
+    history: EventHistory[]
+    cooldownUntil: Partial<Record<EventTemplateId, number>>
+  }
+  ledger: readonly LedgerEntry[]
+  receivables: Receivable[]
+  equipment: Equipment[]
+  office: {
+    id: string
+    expanded: boolean
+    floors: [OfficeFloor & { id: 1; status: 'active' }, ...OfficeFloor[]]
+  }
+  progression: UnlockState
+  processedCommandIds: string[]
+  settings: { reducedMotion: boolean; locale: 'zh-TW' }
+}
+
+export const SCHEMA_VERSION = 1
+export interface SavePayload extends GameState {
+  schemaVersion: typeof SCHEMA_VERSION
+  gameVersion: string
+  saveId: string
+  revision: number
+}

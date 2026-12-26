@@ -2,7 +2,7 @@
 
 最後更新：2026-12-27（UTC+8）
 當前分支：`feat/v0.1-mvp`
-狀態：v0.1 MVP 開發啟動
+狀態：v0.1 MVP Phase A 完成
 
 ## 1. 專案定位與不可違背鐵律
 ・遊戲名稱：《RISK EMPIRE｜風險帝國》
@@ -25,7 +25,7 @@
 ・額度統計公式（Codex）：`non_cached_tokens = input_tokens - cached_input_tokens + output_tokens`。
 
 ## 3. v0.1 開發階段追蹤
-・[ ] Phase A：專案初始化與架構契約（預估 20,000 tokens）
+・[x] Phase A：專案初始化與架構契約（預估 20,000 tokens）
 ・[ ] Phase B：核心模擬、財務及存檔（預估 45,000 tokens）
 ・[ ] Claude Code 審查（架構、財務防重複結算、存檔一致性）
 ・[ ] Phase C：四大部門、客戶、徵才、24 事件及長期模擬（預估 35,000 tokens）
@@ -41,3 +41,9 @@
 ## 5. 已知風險與備忘
 ・Playwright WebKit 僅能模擬版面與互動，仍須 Gary 於 iPhone Safari 實機驗證手感與 30 FPS 效能。
 ・若接近額度檢查點，優先保留核心模擬、財務防重複結算、存檔防呆與完整測試品質，不犧牲系統正確性。
+
+## 6. Phase A 驗收紀錄
+
+2026-12-27 完成工具鏈與版本鎖定、繁中開局預覽、核心型別與指令、Mulberry32、集中平衡設定、架構與存檔契約、CI。新增 tsconfig.engine.json 獨立檢查引擎與資料，另以開局資料及瀏覽器煙霧測試驗證設定和版面。
+
+Node.js 24 乾淨安裝後，typecheck、Vitest 8 項（含開局設定 2 項）、Vite build、Playwright 4 個環境全部通過。手機為 WebKit 模擬。尚未實作每日模擬、存檔及辦公室場景。未合併或部署。執行環境未提供快取命中統計，無法精確計算累計 non-cached tokens。

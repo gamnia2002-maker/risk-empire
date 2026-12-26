@@ -1,0 +1,17 @@
+:root {
+  background: #10263b;
+  color: #f7f4ee;
+  font-family: system-ui, "PingFang TC", "Microsoft JhengHei", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+body { margin: 0; min-height: 100svh; display: grid; place-items: center; }
+main { width: min(30rem, 86vw); padding: 3rem 0; }
+header { display: flex; align-items: center; gap: 1.25rem; }
+span { color: #ebc897; font: 600 0.875rem Georgia, serif; letter-spacing: 0.22em; }
+h1 { margin: 0.2rem 0 0; font: 600 2.5rem/1.15 serif; letter-spacing: 0.12em; }
+h2 { margin: 3rem 0 1rem; font-size: 1.125rem; }
+dl { margin: 0; border-top: 1px solid #8b9ba7; }
+dl div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; padding: 0.9rem 0; border-bottom: 1px solid #354b5f; }
+dt, footer { color: #bccad5; }
+dd { margin: 0; font-weight: 600; }
+footer { margin-top: 2rem; font-size: 0.875rem; }
