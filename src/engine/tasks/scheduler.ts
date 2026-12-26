@@ -1,0 +1,57 @@
+import { balance } from '../../data/balance'
+import { roundWU } from '../employees/attributes'
+import { dailyCapacity, quality, updateEmployee } from '../employees/productivity'
+import type { GameState, Task, Employee } from '../types'
+import { transition } from './taskMachine'
+
+export function queueTasks(s: GameState, day: number) {
+  for (const t of s.tasks) {
+    if (t.status === 'waiting' && t.reviewDay <= day || t.status === 'inProgress') transition(t, { status: 'queued' })
+  }
+  return s.tasks.filter(t => t.status === 'queued' && t.createdDay <= day).sort((a, b) =>
+    a.priority - b.priority || a.dueDay - b.dueDay || a.sequence - b.sequence)
+}
+
+export function assignWork(s: GameState, tasks: Task[], day: number) {
+  const staff = s.employees.map(e => ({ e, time: e.forcedRestDay === day ? 0 : 1, work: 0, load: 0 }))
+  const assignments: { task: Task; e: Employee; wu: number; quality: number }[] = []
+  for (const task of tasks) {
+    let remaining = roundWU(task.requiredWU - task.completedWU)
+    const team = staff.filter(a => a.e.department === task.department && a.e.forcedRestDay !== day)
+    const capacities = team.map(a => dailyCapacity(a.e, task, s.equipment))
+    const demand = remaining / capacities.reduce((sum, n) => sum + n, 0)
+    for (const [i, a] of team.entries()) {
+      a.load += demand
+      const cap = capacities[i]!
+      const wu = roundWU(Math.min(remaining, cap * a.time, balance.staff.maxWU - a.work))
+      if (wu <= 0) continue
+      if (task.status === 'queued') transition(task, { status: 'inProgress' })
+      task.assignedEmployeeIds.push(a.e.id)
+      assignments.push({ task, e: a.e, wu, quality: quality(a.e, task, s.equipment) })
+      a.time = Math.max(0, a.time - wu / cap)
+      a.work = roundWU(a.work + wu)
+      remaining = roundWU(remaining - wu)
+    }
+  }
+  return { staff, assignments }
+}
+
+export function progressWork(plan: ReturnType<typeof assignWork>, day: number, onComplete: (task: Task) => void) {
+  for (const { task, e, wu, quality } of plan.assignments) {
+    task.completedWU = roundWU(task.completedWU + wu)
+    task.contributions.push({ employeeId: e.id, wu, quality })
+    if (task.completedWU === task.requiredWU) {
+      transition(task, { status: 'completed', closedDay: day })
+      onComplete(task)
+    }
+  }
+}
+
+export function updateStaff(s: GameState, plan: ReturnType<typeof assignWork>, day: number) {
+  for (const { e, load, work } of plan.staff) {
+    const mentor = s.employees.some(other => other !== e && other.department === e.department && other.trait === 'T12')
+    const items = s.equipment.filter(i => i.type !== 'coffeeBar' ||
+      s.employees.indexOf(e) < s.equipment.filter(j => j.type === 'coffeeBar').length * balance.equipment.coffeeBar.capacity)
+    updateEmployee(e, day, load, work, items, mentor)
+  }
+}
