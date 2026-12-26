@@ -27,6 +27,20 @@ export function decide(run: Session, strategy: Strategy) {
 export function manage(run: Session, strategy: Strategy) {
   const s = run.state
   const aggressive = strategy === 'aggressive'
+  const roster = s.office.floors[0].departments.flatMap(d => s.employees.find(e => e.department === d)?.id ?? [])
+  if (!s.gameDay && strategy === 'balanced')
+    run.send({ type:'assignSpecialty', employeeId:'S002', specialty:'engineering', commandId:'train-ri' })
+  for (const c of s.clients) {
+    const clientId = c.id
+    if (c.status === 'prospect' && !c.riNegotiation)
+      run.send({ type:'setRiNegotiation', commandId:'ri-' + clientId, clientId,
+        stance: aggressive ? 'aggressive_terms' : strategy === 'balanced' ? 'capacity_push' : 'conservative_panel' })
+    if (c.status === 'active' && !c.renewalStrategy)
+      run.send({ type:'setRenewalStrategy', commandId:'renew-' + clientId, clientId,
+        strategy: aggressive ? 'restructure_market' : strategy === 'balanced' ? 'risk_engineering' : 'defend_price' })
+    if (c.status !== 'lost' && !c.taskForce.length && (c.industry === 'semiconductor' || c.size === 'large'))
+      run.send({ type:'assignTaskForce', commandId:'team-' + clientId, clientId, employeeIds:roster })
+  }
   const reserve = aggressive ? 1 : strategy === 'balanced' ? 2 : 3
   const budget = () => s.company.cash - reserve * monthlyExpenses(s)
   const count = (d: Department) => s.employees.filter(e => e.department === d).length

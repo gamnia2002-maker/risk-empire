@@ -31,6 +31,8 @@ export function drawCharacter(g: Graphics, actor: Actor, frame: number) {
   g.poly([-5, y - 22, -1, y - 22, -2, y - 10, -4, y - 8, -6, y - 11]).fill(accent)
   g.poly([8, y - 24, 3, y - 13, 7, y - 14, -3, y - 5, 4, y - 24]).fill({ color: 0xffffff, alpha: 0.18 })
   g.circle(5, y - 17, 1.7).fill(0xeace85)
+  const gesture = Math.sin((frame * Math.PI) / 4 + style)
+  const sip = pose === 'coffee' ? 4 * (1 + gesture) : 0
   for (const side of [-1, 1]) {
     const raised = side === 1 && pose === 'phone'
     const reach = seated ? 6 : 0
@@ -41,10 +43,12 @@ export function drawCharacter(g: Graphics, actor: Actor, frame: number) {
       (typing
         ? Math.sin((frame * Math.PI) / 4) * side * 2
         : raised
-          ? -32
-          : pose === 'coffee' || pose === 'meeting'
-            ? -10
-            : -1)
+          ? -32 + gesture
+          : pose === 'coffee'
+            ? -10 - (side < 0 ? sip : 0)
+            : pose === 'meeting'
+              ? -10 + gesture * side * 4
+              : -1)
     g.moveTo(side * 10, y - 20)
       .lineTo(side * 14, y - 9)
       .lineTo(x, hand)
@@ -52,9 +56,9 @@ export function drawCharacter(g: Graphics, actor: Actor, frame: number) {
     g.circle(x, hand, 3.6).fill(skin)
   }
   if (pose === 'coffee')
-    g.roundRect(-14, y - 19, 10, 11, 2)
+    g.roundRect(-14, y - 19 - sip, 10, 11, 2)
       .fill(0xfff8e4)
-      .ellipse(-9, y - 19, 5, 2)
+      .ellipse(-9, y - 19 - sip, 5, 2)
       .fill(0x603a23)
   const h = y - 34
   const cut = (style + Math.floor(style / 4)) % 4
@@ -79,5 +83,32 @@ export function drawCharacter(g: Graphics, actor: Actor, frame: number) {
   g.moveTo(-6, h + 8)
     .quadraticCurveTo(-4, h + 10, -2, h + 8)
     .stroke({ color: 0x955e50, width: 1 })
-  if (pose === 'phone') g.roundRect(7, h - 3, 6, 14, 2).fill(ink)
+  if (pose === 'phone') g.roundRect(7, h - 3 + gesture, 6, 14, 2).fill(ink)
+}
+
+export function activityIcon(g: Graphics, pose: Actor['pose']) {
+  g.clear()
+  const colors = { phone: 0x246960, meeting: 0x355780, coffee: 0x85543a, overtime: 0x893f3d }
+  if (!(pose in colors)) return
+  const stroke = { color: 0xfff7df, width: 2.2 }
+  g.circle(0, 0, 13)
+    .fill(colors[pose as keyof typeof colors])
+    .stroke(stroke)
+  if (pose === 'phone') {
+    g.moveTo(-6, -6)
+      .quadraticCurveTo(-6, 4, 6, 6)
+      .stroke({ ...stroke, width: 3 })
+    g.roundRect(-8, -8, 6, 7, 2).roundRect(2, 2, 7, 6, 2).fill(stroke.color)
+  } else if (pose === 'coffee') {
+    g.circle(5, 1, 3).stroke(stroke)
+    g.roundRect(-6, -2, 11, 8, 2).fill(stroke.color)
+    for (const x of [-3, 1]) g.moveTo(x, -4).lineTo(x, -8).stroke(stroke)
+  } else if (pose === 'meeting') {
+    for (const x of [-4, 4])
+      g.circle(x, -4, 3)
+        .roundRect(x - 3.5, 0, 7, 6, 2)
+        .fill(stroke.color)
+  } else {
+    g.circle(0, 0, 8).stroke(stroke).moveTo(0, -5).lineTo(0, 0).lineTo(4, 2).stroke(stroke)
+  }
 }

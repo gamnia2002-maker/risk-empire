@@ -1,5 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef, type ComponentRef } from 'react'
 import {
+  Sunrise,
+  Sun,
+  Moon,
+  LocateFixed,
   ArrowRight,
   Building2,
   UsersRound,
@@ -19,6 +23,8 @@ import {
   Award,
   MousePointer2,
 } from 'lucide-react'
+import { weeklyLight, type Daylight } from './renderer/daylight'
+import { EquipmentDetail } from './ui/Equipment'
 import { OfficeCanvas } from './renderer/OfficeCanvas'
 import { useGame, dispatch, run, start } from './state/gameStore'
 import { useUI, navigate, notify } from './state/uiStore'
@@ -79,7 +85,11 @@ function Welcome() {
           ) : (
             <label>
               公司名稱
-              <input value={name} maxLength={24} onChange={(e) => rename(e.target.value.replace(/\u2014/g, ''))} />
+              <input
+                value={name}
+                maxLength={24}
+                onChange={(e) => rename(e.target.value.replace(/\u2014/g, ''))}
+              />
             </label>
           )}
           <dl>
@@ -194,7 +204,7 @@ function Shell() {
               ) : (
                 <>
                   {speed === 1 ? <Play /> : <FastForward />}
-                  {speed}x
+                  {speed} 倍
                 </>
               )}
             </button>
@@ -225,13 +235,15 @@ function Shell() {
         ))}
       </nav>
       <div className="floors">
-        <button onClick={() => navigate()}>1F　營運總部</button>
+        <button onClick={() => navigate()}>一樓　營運總部</button>
         <button
           title="達成專業化成就後，敬請期待後續版本"
-          onClick={() => notify('專業化目標為 12 位員工、聲譽 70、近 3 個月累計獲利。高樓層預計於後續版本開放。')}
+          onClick={() =>
+            notify('專業化目標為 12 位員工、聲譽 70、近 3 個月累計獲利。高樓層預計於後續版本開放。')
+          }
         >
           <LockKeyhole />
-          2F+
+          二樓以上
         </button>
       </div>
       <button className="furnish" onClick={() => navigate('departments', null, null, true)}>
@@ -241,7 +253,7 @@ function Shell() {
       <footer>
         <span>
           <MousePointer2 />
-          點選同仁或部門查看詳情
+          點選同仁、部門或設備查看詳情
         </span>
         <span>{status}</span>
       </footer>
@@ -258,9 +270,21 @@ function Shell() {
     </>
   )
 }
+const times = ['auto', 'morning', 'afternoon', 'night'] as const
+const lightNames = { morning: '清晨', afternoon: '午後', night: '夜間' }
+
 export default function App() {
-  const { welcome, toast, decision, selectedEmployeeId, selectedDepartment, reducedMotion, panel } = useUI()
+  const office = useRef<ComponentRef<typeof OfficeCanvas>>(null)
+  const [time, setTime] = useState<(typeof times)[number]>(() => {
+    const initial = new URLSearchParams(location.search).get('timeOfDay')
+    return times.find((t) => t === initial) ?? 'auto'
+  })
+  const { propId, welcome, toast, decision, selectedEmployeeId, selectedDepartment, reducedMotion, panel } =
+    useUI()
   const game = useGame((s) => s.game)
+  const mode: Daylight = time === 'auto' ? weeklyLight(game.gameDay) : time
+  const Light = { morning: Sunrise, afternoon: Sun, night: Moon }[mode]
+  const prop = game.equipment.find((i) => i.id === propId)
   const event = game.events.pending.find((e) => e.eventInstanceId === decision)
   useEffect(run, [])
   useEffect(() => {
@@ -280,18 +304,48 @@ export default function App() {
     >
       <div className="scene" inert={welcome}>
         <OfficeCanvas
+          ref={office}
+          mode={mode}
+          selectEquipment={(id) => {
+            if (id) navigate()
+            useUI.setState({ propId: id })
+          }}
           state={game}
           selectedEmployeeId={selectedEmployeeId}
           selectedDepartment={selectedDepartment}
           selectEmployee={(id) => navigate('office', id)}
           selectDepartment={(d) => navigate('office', null, d)}
         />
+        {!welcome && (
+          <>
+            <button
+              className="daylight"
+              data-mode={mode}
+              onClick={() => setTime(times[(times.indexOf(time) + 1) % times.length]!)}
+            >
+              <Light size={18} />
+              {time === 'auto' && '自動 · '}
+              {lightNames[mode]}
+            </button>
+            <button
+              className="recenter"
+              aria-label="一鍵置中"
+              title="一鍵置中"
+              onClick={() => office.current?.recenter()}
+            >
+              <LocateFixed size={21} />
+            </button>
+            {prop && (
+              <EquipmentDetail game={game} item={prop} close={() => useUI.setState({ propId: null })} />
+            )}
+          </>
+        )}
       </div>
       {welcome ? (
         <>
           <div className="caption">
             <Building2 />
-            1F　營運總部
+            一樓　營運總部
           </div>
           <Welcome />
         </>

@@ -6,7 +6,12 @@ const clamp = (v: number, limit: number) => Math.max(-limit, Math.min(limit, v))
 const span = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 const center = ([a, b]: Point[]) => (b ? { x: (a!.x + b.x) / 2, y: (a!.y + b.y) / 2 } : a!)
 
-export function camera(canvas: HTMLCanvasElement, world: Container, tap: (point: Point) => void) {
+export function camera(
+  canvas: HTMLCanvasElement,
+  world: Container,
+  tap: (point: Point) => void,
+  redraw: () => void,
+) {
   const pointers = new Map<number, Point>()
   const events = new AbortController()
   const options = { signal: events.signal }
@@ -26,6 +31,7 @@ export function camera(canvas: HTMLCanvasElement, world: Container, tap: (point:
     y = clamp(y, Math.max(0, (h * scale - height) / 2))
     world.scale.set(scale)
     world.position.set(width / 2 + x, height / 2 + y)
+    redraw()
   }
   function move(from: Point, to: Point, factor: number) {
     const next = Math.min(6, Math.max(1, zoom * factor))
@@ -91,12 +97,21 @@ export function camera(canvas: HTMLCanvasElement, world: Container, tap: (point:
       options,
     )
   }
+  const portrait = (w: number, h: number) => h > w * 1.15
+  function recenter() {
+    zoom = portrait(width, height) ? 1.65 : 1
+    x = y = 0
+    apply()
+  }
   return {
+    recenter,
     resize(a: number, b: number) {
+      const reset = width === 1 || portrait(width, height) !== portrait(a, b)
       width = a
       height = b
       fit = Math.min(width / w, height / h)
-      apply()
+      if (reset) recenter()
+      else apply()
     },
     destroy: () => events.abort(),
   }

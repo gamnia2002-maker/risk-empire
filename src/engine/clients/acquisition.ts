@@ -1,4 +1,5 @@
 import { balance as b } from '../../data/balance'
+import { synergy } from '../brokerage'
 import { industryNames } from '../../data/industries'
 import type { GameState, Industry, Opportunity, Task } from '../types'
 import { clamp } from '../employees/attributes'
@@ -13,7 +14,7 @@ export function addOpportunity(s: GameState, industry: Industry, next: () => num
   const roll = next() * (small.weight + medium.weight + (big ? large.weight : 0))
   const size = roll < small.weight ? 'small' : roll < small.weight + medium.weight ? 'medium' : 'large'
   const id = 'prospect-' + s.nextSequence++
-  s.clients.push({ id, name: industryNames[industry] + s.nextSequence, industry, size, trust: 50,
+  s.clients.push({ taskForce: [], renewalStrategy: null, riNegotiation: null, id, name: industryNames[industry] + s.nextSequence, industry, size, trust: 50,
     activePolicyIds: [], status: 'prospect' })
   const rules = b.opportunities
   const remainingDays = s.gameDay === 0 ? rules.initialRemainingDays : rules.lifetimeDays
@@ -62,5 +63,5 @@ export function newChance(s: GameState, o: Opportunity, task: Task) {
   const r = b.success.new
   const { ability, bonus } = contributors(s, task, 'newChance')
   return clamp(r.base + r.skill * ability + r.reputation * s.company.reputation + r.quality * o.quality +
-    bonus + o.successModifier - o.difficulty, ...r.range)
+    bonus + synergy(s, o.clientId) * b.team.chance + o.successModifier - o.difficulty, ...r.range)
 }

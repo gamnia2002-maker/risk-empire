@@ -1,12 +1,105 @@
+import { useState } from 'react'
+import { brokerage } from '../state/gameStore'
+import { notify } from '../state/uiStore'
+import { renewalLabels, negotiationLabels, specialtyLabels } from '../data/specialties'
 import { gameMonth } from '../engine/clock'
 import { profitSince } from '../engine/economy/ledger'
 import { monthlyExpenses } from '../engine/economy/payroll'
 import { balance } from '../data/balance'
-import type { Client, GameState } from '../engine/types'
-import { categories, date, industryNames, lines, money } from '../i18n/zh-TW'
+import type { Client, GameState, RenewalStrategy, RiStance } from '../engine/types'
+import {
+  categories,
+  date,
+  departments,
+  departmentIds,
+  person,
+  industryNames,
+  lines,
+  money,
+} from '../i18n/zh-TW'
 
 export const clientName = (c: Client) =>
   c.name === c.id ? industryNames[c.industry] + ' ' + c.id.slice(1) : c.name
+function Strategy({ client: c, game }: { client: Client; game: GameState }) {
+  const [team, setTeam] = useState(c.taskForce)
+  const changed = team.length !== c.taskForce.length || team.some((id) => !c.taskForce.includes(id))
+  return (
+    <details className="strategy">
+      <summary>
+        客戶策略 · {c.taskForce.length ? '專案小組 ' + c.taskForce.length + ' 人' : '尚未組隊'}
+      </summary>
+      {c.status === 'active' && (
+        <label>
+          續保防禦策略
+          <select
+            value={c.renewalStrategy ?? ''}
+            onChange={(e) => brokerage.setRenewalStrategy(c.id, e.target.value as RenewalStrategy)}
+          >
+            <option value="" disabled>
+              選擇策略
+            </option>
+            {Object.entries(renewalLabels).map(([id, name]) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label>
+        臨分市場協商
+        <select
+          value={c.riNegotiation ?? ''}
+          onChange={(e) => brokerage.setRiNegotiation(c.id, e.target.value as RiStance)}
+        >
+          <option value="" disabled>
+            選擇立場
+          </option>
+          {Object.entries(negotiationLabels).map(([id, name]) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <h4>跨部門專案小組</h4>
+      <p>至少選兩個部門，每部門限一人。</p>
+      {departmentIds.map((d) => {
+        const members = game.employees.filter((e) => e.department === d)
+        const assigned = members.find((e) => team.includes(e.id))?.id
+        return (
+          <label key={d}>
+            {departments[d]}
+            <select
+              disabled={!members.length}
+              value={assigned ?? ''}
+              onChange={(e) => {
+                const others = team.filter((id) => id !== assigned)
+                setTeam(e.target.value ? [...others, e.target.value] : others)
+              }}
+            >
+              <option value="">{members.length ? '未指派' : '尚無同仁'}</option>
+              {members.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {person(e)} · {specialtyLabels[e.specialty]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )
+      })}
+      <button
+        className="primary"
+        disabled={!changed || team.length === 1}
+        onClick={() =>
+          brokerage.assignTaskForce(c.id, team) && notify(team.length ? '已更新專案小組' : '已解散專案小組')
+        }
+      >
+        {team.length || !c.taskForce.length ? '套用小組' : '解散小組'}
+      </button>
+    </details>
+  )
+}
 export function Clients({ game: s }: { game: GameState }) {
   const open = s.opportunities.filter((o) => o.status === 'open')
   const active = s.policies.filter((p) => p.status === 'active').sort((a, b) => a.expiryDay - b.expiryDay)
@@ -28,6 +121,9 @@ export function Clients({ game: s }: { game: GameState }) {
         <article key={o.id}>
           {client(o.clientId)}
           <p>提案期限　{date(o.expiresDay)}</p>
+          {clients.get(o.clientId)?.size === 'large' && (
+            <Strategy game={s} client={clients.get(o.clientId)!} />
+          )}
         </article>
       ))}
       <h3>有效保單 · {active.length}</h3>
@@ -49,6 +145,7 @@ export function Clients({ game: s }: { game: GameState }) {
                   : '保障中'}
             </b>
           </div>
+          <Strategy game={s} client={clients.get(p.clientId)!} />
         </article>
       ))}
     </>

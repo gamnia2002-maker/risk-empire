@@ -14,6 +14,11 @@ function scenario(id: EventTemplateId) {
   const p = s.policies[0]!
   const e = s.employees[0]!
   const day = s.gameDay = 5
+  if (id === 'E32') c.size = 'large'
+  const setup = { E25:'E15', E26:'E14', E27:'E16', E28:'E15', E29:'E18', E30:'E10',
+    E31:'E21', E32:'E06', E34:'E11', E35:'E05', E36:'E06' } satisfies Partial<Record<EventTemplateId, EventTemplateId>>
+  if (id === 'E33') enqueue(s, 'Operation', 'policyCheck', c.id, 1, day, 15, 1, p.id)
+  id = (setup as Partial<Record<EventTemplateId, EventTemplateId>>)[id] ?? id
   if (id <= 'E04') {
     const o = s.opportunities[Number(id.slice(1)) - 1]!
     enqueue(s, 'CE', 'acquisition', o.clientId, 2, day, 45).caseId = o.id
@@ -49,9 +54,9 @@ function scenario(id: EventTemplateId) {
 }
 
 const ids = Object.keys(events) as EventTemplateId[]
-test('catalog contains exactly 24 events and 51 options', () => {
-  expect(ids).toHaveLength(24)
-  expect(ids.flatMap(id => Object.keys(events[id].options))).toHaveLength(51)
+test('catalog contains exactly 36 events and 79 options', () => {
+  expect(ids).toHaveLength(36)
+  expect(ids.flatMap(id => Object.keys(events[id].options))).toHaveLength(79)
 })
 for (const id of ids) for (const optionId of Object.keys(events[id].options) as EventOptionId[]) {
   test(id + ' ' + optionId + ' resolves once, replays and saves', () => {
@@ -79,7 +84,7 @@ for (const id of ids) for (const optionId of Object.keys(events[id].options) as 
       expect(result.policies).toEqual(s.policies)
     }
     assertInvariants(result)
-    validateSave({ ...result, schemaVersion: 1, gameVersion: '0.1.0', saveId: 'events', revision: 1 })
+    validateSave({ ...result, schemaVersion: 2, gameVersion: '0.3.0', saveId: 'events', revision: 1 })
   })
 }
 

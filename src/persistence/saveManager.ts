@@ -4,8 +4,8 @@ import { check } from '../engine/economy/ledger'
 import { openDatabase, type Database, type Slot } from './database'
 import { validateSave } from './validation'
 
-function valid(x: unknown): x is SavePayload {
-  try { validateSave(x); return true } catch { return false }
+function valid(x: unknown): SavePayload[] {
+  try { return [validateSave(x)] } catch { return [] }
 }
 
 function snapshot({ schemaVersion, gameVersion, saveId, revision, ...state }: SavePayload): GameState {
@@ -13,7 +13,7 @@ function snapshot({ schemaVersion, gameVersion, saveId, revision, ...state }: Sa
 }
 
 function latest(slot: Slot, id: string, recovering = false) {
-  const saves = [slot.current, ...slot.backups].filter(valid).filter(p => p.saveId === id)
+  const saves = [slot.current, ...slot.backups].flatMap(valid).filter(p => p.saveId === id)
     .sort((a,b) => b.revision - a.revision)
   check(recovering || saves.length || (!slot.current && !slot.backups.length), 'No valid save or backup')
   return saves
@@ -112,7 +112,7 @@ export function createSaveManager(saveId: string, db: Database = openDatabase(),
 
   async function save(state: GameState) {
     const data = validateSave({ ...structuredClone(state), schemaVersion: SCHEMA_VERSION,
-      gameVersion: '0.1.0', saveId, revision: 0 })
+      gameVersion: '0.3.0', saveId, revision: 0 })
     return serialize(async () => {
       await acquire()
       const result = await db.transact(saveId, slot => {

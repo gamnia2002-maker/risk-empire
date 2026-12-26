@@ -1,6 +1,7 @@
 import { balance as b } from '../../data/balance'
 import { candidatePool as pool, givenNames, surnames } from '../../data/employees'
 import type { Attribute, Department, GameState, Trait } from '../types'
+import { training, supports } from '../brokerage'
 import { attributes } from './attributes'
 import { modifier } from './traits'
 import { check, purchase, rate } from '../economy/ledger'
@@ -18,7 +19,8 @@ export function refreshCandidates(s: GameState, next: () => number) {
     const trait = pick(traits)
     const mean = Object.values(values).reduce((a, n) => a + n, 0) / attributes.length
     const salary = Math.round(mean * pool.salaryPerPoint * modifier(trait, 'salaryBps', 10000) / 10000)
-    return { id: 'candidate-' + s.nextSequence++, name: pick(surnames) + pick(givenNames), attributes: values, trait, salary }
+    const id = 'candidate-' + s.nextSequence++
+    return { ...training(values), id, name: pick(surnames) + pick(givenNames), attributes: values, trait, salary }
   })
 }
 
@@ -31,7 +33,8 @@ export function hire(s: GameState, id: string, department: Department, commandId
   const seatId = freeSeat(s)
   check(candidate && seatId, 'Candidate or seat unavailable')
   purchase(s, commandId, 'recruitment', rate(candidate.salary, b.staff.hiringCostBps))
-  s.employees.push({ ...candidate, ...newHire, department, seatId, hiredDay: s.gameDay })
+  const focus = supports(department, candidate.specialty) ? {} : training(candidate.attributes, department)
+  s.employees.push({ ...candidate, ...focus, ...newHire, department, seatId, hiredDay: s.gameDay })
   s.candidates = s.candidates.filter(c => c !== candidate)
 }
 
@@ -43,6 +46,13 @@ export function reassignOrFire(s: GameState, id: string, department?: Department
     check(![...s.events.pending, ...s.events.priorityQueue].some(event =>
       event.targetEmployeeIds.includes(id)), 'Pending employee decision')
     s.employees = s.employees.filter(x => x !== e)
-  } else e.department = department
+  } else {
+    if (department === e.department) return
+    e.department = department
+    if (!supports(department, e.specialty)) Object.assign(e, training(e.attributes, department))
+  }
+  for (const c of s.clients) if (c.taskForce.includes(id)) {
+    c.taskForce = c.taskForce.length === 2 ? [] : c.taskForce.filter(member => member !== id)
+  }
   for (const t of s.tasks) if (t.assignedEmployeeIds.includes(id)) transition(t, { status: 'queued' })
 }

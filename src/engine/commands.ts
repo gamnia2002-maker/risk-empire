@@ -1,7 +1,11 @@
-import type { Department, EventOptionId, GameSpeed, Installation, Priority } from './types'
+import type { Specialty, RenewalStrategy, RiStance, Department, EventOptionId, GameSpeed, Installation, Priority } from './types'
 
 export type GameCommand = { commandId: string } & (
   | { type: 'startNewGame'; seed: number; companyName: string }
+  | { type: 'assignSpecialty'; employeeId: string; specialty: Specialty }
+  | { type: 'assignTaskForce'; clientId: string; employeeIds: string[] }
+  | { type: 'setRenewalStrategy'; clientId: string; strategy: RenewalStrategy }
+  | { type: 'setRiNegotiation'; clientId: string; stance: RiStance }
   | { type: 'setSpeed'; speed: GameSpeed }
   | { type: 'togglePause' }
   | { type: 'hireEmployee'; candidateId: string; department: Department }

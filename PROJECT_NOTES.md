@@ -67,3 +67,23 @@
 ## v0.1 上線紀錄（2026-12-27 UTC+8）
 ・PR #1（`feat/v0.1-mvp`）已獲核准並合併至 `main`。
 ・GitHub Pages 正式站：`https://gamnia2002-maker.github.io/risk-empire/`（由 `.github/workflows/deploy-pages.yml` 自動建置部署）。
+
+## v0.2＋v0.3 開發與驗收紀錄（PR #2，2026-12-27 UTC+8）
+・分支：`feat/v0.3-brokerage-and-life`（待審核核准，嚴禁私自合併至 `main`）。
+・**Codex（`gpt-6.3-astra medium`）本輪額度消耗**：
+  ・Step A（v0.3 專業保經深度＋300 場模擬）：**81,329 non-cached tokens**
+  ・Step B（v0.2 視覺生命力＋iPhone 鏡頭優化＋v0.3 UI 整合）：**153,710 non-cached tokens**
+  ・Step C（驗證、5 張截圖與 PR #2 開立）：**0 non-cached tokens**
+  ・PR #2 總消耗：**235,039 non-cached tokens**（基準線 482,306 → 累計 717,345；檢查點 220,000／硬停損 280,000，未觸及硬停損）。
+  ・Claude Code（`Opus 5.6`）：略過（**0%**）。
+・**核心交付**：
+  ・v0.2 視覺生命力：日夜光影循環（清晨冷白→午後暖陽→夜間加班桌燈氛圍，支援手動切換與 `?timeOfDay=night`）、6 種已購置設備實體繪製於 2.5D 等角格位並可點擊檢視加成、員工自主動態圖示與同事互動、iPhone（390×844／375×667）預設 1.65 倍鏡頭拉近與一鍵置中按鈕。
+  ・v0.3 專業保經深度：四大部門專業分支團隊（CE 產業／RI 與 Claim 險種與重大理賠／Operation 職能）、跨部門專案小組指派與加成、續保防禦策略（維持報價／風險工程改善／重整市場配置）、臨分再保市場容量談判、事件庫擴充至 **36 個事件（79 個選項）**、存檔升級至 Schema v2（向下相容 v0／v1 遷移）。
+・**自動化驗證與 300 場長期平衡模擬**：
+  ・`npm run typecheck`（含 `tsconfig.engine.json` 純引擎隔離）：通過。
+  ・Vitest：**17 檔案／134 測試全數通過**。
+  ・300 場模擬（3 策略 × 100 種子 × 24 月）：保守存活 97%（成交率 40.29%、續保率 84.08%、現金中位數 1,946,172.5 元）、均衡存活 88%（成交率 52.77%、續保率 84.11%、現金中位數 2,928,686.5 元）、積極存活 51%（成交率 67.63%、續保率 87.15%、現金中位數 -164,237 元）；不變量違反 **0**、重複佣金 **0**、重複事件 **0**。
+  ・Playwright E2E：**24/24 全數通過**（桌機 1440×900＋iPhone 390×844／375×667，0 console error、0 page error、0 水平溢位）。
+  ・`npm run build`：JS gzip 總量 **282.09 kB**（遠低於 700 kB 上限）。
+・**驗收截圖（`artifacts/v0.3/`）**：
+  ・`desktop-1440-main.png`、`desktop-1440-night.png`、`desktop-1440-specialty.png`、`iphone-390-main.png`、`iphone-375-main.png`。

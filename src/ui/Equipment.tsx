@@ -1,3 +1,4 @@
+import { X } from 'lucide-react'
 import { useState } from 'react'
 import { balance as b } from '../data/balance'
 import { monthlyExpenses } from '../engine/economy/payroll'
@@ -20,7 +21,8 @@ function Item({ game: s, type }: { game: GameState; type: EquipmentType }) {
   const free = s.employees.filter((e) => !s.equipment.some((i) => 'employeeId' in i && i.employeeId === e.id))
   const employeeId = free.find((e) => e.id === selected)?.id ?? free[0]?.id
   const desk = s.office.floors[0].slotIds.find(
-    (slot): slot is `desk-${number}` => slot.startsWith('desk-') && !s.equipment.some((i) => i.slotId === slot),
+    (slot): slot is `desk-${number}` =>
+      slot.startsWith('desk-') && !s.equipment.some((i) => i.slotId === slot),
   )
   const spec = equipment[type]
   const personal = type === 'ergonomic' || type === 'dualMonitor'
@@ -96,7 +98,8 @@ export function Equipment({ game: s }: { game: GameState }) {
       {!s.office.expanded && (
         <>
           <p>
-            月底結算時需有 8 位員工、聲譽達 55，且擴建後仍保有 3 個月營運資金。所需現金共 {money(cost + reserve)}。
+            月底結算時需有 8 位員工、聲譽達 55，且擴建後仍保有 3 個月營運資金。所需現金共{' '}
+            {money(cost + reserve)}。
           </p>
           <button
             className="primary"
@@ -112,5 +115,51 @@ export function Equipment({ game: s }: { game: GameState }) {
         <Item game={s} type={type} key={type} />
       ))}
     </>
+  )
+}
+
+const percent = (n: number) => Math.round(n * 100) + '%'
+const effects = {
+  ergonomic: '工作負荷造成的疲勞減少 ' + percent(1 - equipment.ergonomic.workloadFatigue),
+  dualMonitor: '處理營運文件時效率提升 ' + percent(equipment.dualMonitor.documentBonus),
+  coffeeBar: '全公司體力恢復速度提升 ' + percent(equipment.coffeeBar.recovery - 1),
+  itSystem: '營運部文件處理效率提升 ' + percent(equipment.itSystem.operationBonus),
+  meetingRoom: '業務部與再保部協作分保效率提升 ' + percent(equipment.meetingRoom.ceRiCollaborationBonus),
+  claimRoom:
+    '重大理賠效率提升 ' +
+    percent(equipment.claimRoom.majorClaimBonus) +
+    '，品質增加 ' +
+    equipment.claimRoom.majorQuality +
+    ' 點',
+}
+
+export function EquipmentDetail({
+  game,
+  item,
+  close,
+}: {
+  game: GameState
+  item: GameState['equipment'][number]
+  close: () => void
+}) {
+  const count = game.equipment.filter((i) => i.type === item.type).length
+  const spec = equipment[item.type]
+  const owner = 'employeeId' in item && game.employees.find((e) => e.id === item.employeeId)
+  return (
+    <section className="prop-detail" aria-label="設備詳情">
+      <div className="row">
+        <strong>
+          {spec.name} × {count}
+        </strong>
+        <button aria-label="關閉設備詳情" onClick={close}>
+          <X size={18} />
+        </button>
+      </div>
+      <small>每月維護合計 {money(spec.maintenance * count)}</small>
+      <p>
+        {owner && person(owner) + ' · '}
+        {effects[item.type]}
+      </p>
+    </section>
   )
 }

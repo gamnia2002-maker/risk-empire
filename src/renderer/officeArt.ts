@@ -1,5 +1,6 @@
 import { Container, Graphics, Text } from 'pixi.js'
 import type { GameState, Workstation } from '../engine/types'
+import { lighting } from './lighting'
 import { depth, project, type Point } from './isometric'
 import { equipmentSlots, pads, size, zones, type OfficeGrid } from './officeGrid'
 
@@ -13,7 +14,12 @@ export function label(text: string, fontSize: number, fill: number) {
   const t = new Text({
     text,
     resolution: 3,
-    style: { fontFamily: ['PingFang TC', 'Noto Sans CJK TC', 'sans-serif'], fontSize, fontWeight: '600', fill },
+    style: {
+      fontFamily: ['PingFang TC', 'Noto Sans CJK TC', 'sans-serif'],
+      fontSize,
+      fontWeight: '600',
+      fill,
+    },
   })
   t.anchor.set(0.5)
   return t
@@ -54,6 +60,7 @@ function desk(g: Graphics, upgrade?: Workstation) {
   for (const side of [-1, 1]) {
     box(g, side * 19, side * 9.5, 5, 29, 28, walnut, dark, 0x432b23)
   }
+  if (upgrade === 'ergonomic') box(g, 0, -22, 52, 34, 4, gold, 0x67988c, 0x396762)
   box(g, 0, -26, 52, 34, 5, 0x98674b, walnut, dark)
   box(g, 0, -31, 52, 34, 1, 0xa77452, gold, walnut)
   box(g, 7, -35, 24, 7, 1, 0x35404a, navy, navy)
@@ -68,6 +75,9 @@ function desk(g: Graphics, upgrade?: Workstation) {
       .lineTo(offset + 10, y - 2)
       .stroke({ color: 0x516074, width: 1 })
   }
+  g.moveTo(-26, -43).lineTo(-31, -57).lineTo(-23, -68).stroke({ color: gold, width: 2.5 })
+  g.poly([-31, -63, -26, -70, -20, -70, -15, -63]).fill(navy)
+  g.ellipse(-23, -63, 8, 2).fill(gold)
   if (upgrade === 'ergonomic') {
     box(g, 0, -4, 33, 23, 3, 0x688b86, navy, navy)
     box(g, -17, -18, 6, 3, 5, gold, navy, gold)
@@ -126,7 +136,17 @@ function architecture(layer: Container, grid: OfficeGrid) {
       box(wall, x - 2, y - 22, 43, 2, 64, ivory, 0xbad6df, ivory)
       for (let j = 0; j < 4; j++) {
         const dx = j * 10 - 18
-        box(wall, x + dx - 1, y - 21 + dx / 2, 10, 1, 13 + ((i * 29 + j * 17) % 29), 0xdfe9eb, 0x96b7c4, 0x87a5b5)
+        box(
+          wall,
+          x + dx - 1,
+          y - 21 + dx / 2,
+          10,
+          1,
+          13 + ((i * 29 + j * 17) % 29),
+          0xdfe9eb,
+          0x96b7c4,
+          0x87a5b5,
+        )
       }
       box(wall, x - 4, y - 18, 49, 9, 4, ivory, 0xbdb4a2, gold)
       box(wall, x - 3, y - 62, 47, 2, 2, ivory, ivory, ivory)
@@ -161,7 +181,13 @@ function equipment(g: Graphics, slot: string) {
     box(g, 0, 0, 22, 15, 4, navy, navy, navy)
     box(g, 0, -4, 4, 4, 24, navy, navy, navy)
     box(g, 0, -22, 44, 4, 33, 0x4c5965, navy, navy)
-    const color = slot === 'claimRoom' ? 0xe49379 : 0x83cfc9
+    if (slot === 'claimRoom') {
+      g.poly([-20, -46, -9, -45, 0, -34, 8, -36, 18, -23]).stroke({ color: 0xf5ad85, width: 3 })
+      for (const x of [-10, 0, 10]) g.circle(x, -37 + x / 2, 2).fill(ivory)
+      box(g, 0, -21, 47, 6, 2, gold, walnut, dark)
+      return
+    }
+    const color = 0x83cfc9
     for (let i = 0; i < 5; i++) box(g, -17 + i * 7, -33 + i * 3.5, 4, 1, 6 + i * 3, color, color, color)
   }
 }
@@ -169,7 +195,10 @@ function equipment(g: Graphics, slot: string) {
 export function furnish(world: Container, grid: OfficeGrid, state: Readonly<GameState>) {
   const base = world.addChild(new Container())
   base.zIndex = -1
-  architecture(base, grid)
+  const shell = base.addChild(new Container())
+  architecture(shell, grid)
+  const light = lighting(world, base, shell, grid)
+  const props: { point: Point; id: string }[] = []
   function at(p: Point) {
     const g = world.addChild(new Graphics())
     g.position.copyFrom(project(p))
@@ -198,8 +227,11 @@ export function furnish(world: Container, grid: OfficeGrid, state: Readonly<Game
   }
   for (const p of pads) {
     const g = at(p)
-    if (state.equipment.some((i) => i.slotId === p.slotId)) equipment(g, p.slotId)
-    else
+    const item = state.equipment.find((i) => i.slotId === p.slotId)
+    if (item) {
+      equipment(g, p.slotId)
+      props.push({ point: p, id: item.id })
+    } else
       g.poly(diamond(0, -16, 32, 32))
         .fill({ color: navy, alpha: 0.05 })
         .stroke({ color: 0xab9267, width: 1.5 })
@@ -208,9 +240,14 @@ export function furnish(world: Container, grid: OfficeGrid, state: Readonly<Game
     const employee = state.employees.find((e) => e.seatId === p.seatId)
     const item = state.equipment.find((i) => 'employeeId' in i && i.employeeId === employee?.id)
     const g = at(p)
-    if (!item && [equipmentSlots.ergonomic, equipmentSlots.dualMonitor].some((q) => q.x === p.x && q.y === p.y)) {
+    if (
+      !item &&
+      [equipmentSlots.ergonomic, equipmentSlots.dualMonitor].some((q) => q.x === p.x && q.y === p.y)
+    ) {
       g.poly(diamond(0, -22, 44, 44)).stroke({ color: gold, width: 1.5 })
     }
+    if (item) props.push({ point: p, id: item.id })
     desk(g, item && 'employeeId' in item ? item.type : undefined)
   }
+  return { light, props }
 }

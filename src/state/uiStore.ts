@@ -6,6 +6,7 @@ type UI = {
   panel: Panel
   selectedEmployeeId: string | null
   selectedDepartment: Department | null
+  propId: string | null
   equipment: boolean
   newCompany: boolean
   welcome: boolean
@@ -17,6 +18,7 @@ export const useUI = create<UI>(() => ({
   panel: 'office',
   selectedEmployeeId: null,
   selectedDepartment: null,
+  propId: null,
   equipment: false,
   newCompany: false,
   welcome: true,
@@ -30,7 +32,7 @@ export function navigate(
   selectedDepartment: Department | null = null,
   equipment = false,
 ) {
-  useUI.setState({ panel, selectedEmployeeId, selectedDepartment, equipment })
+  useUI.setState({ panel, propId: null, selectedEmployeeId, selectedDepartment, equipment })
 }
 let timer: ReturnType<typeof setTimeout>
 export function notify(toast: string) {

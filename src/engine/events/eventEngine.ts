@@ -27,6 +27,9 @@ function matches(s: GameState, id: EventTemplateId, { task: t, client: c, employ
     case 'placement': return open && t.department === 'RI'
     case 'riskReview': return open && t.type === 'riskReview'
     case 'riStaff': return e?.department === 'RI'
+    case 'fab': return open && t.type === 'majorClaim' && c?.industry === 'semiconductor'
+    case 'largeRenewal': return open && t.type === 'renewal' && c?.size === 'large'
+    case 'audit': return open && t.type === 'policyCheck'
     case 'cargo': return open && t.type === 'majorClaim' && (c?.industry === 'semiconductor' || c?.industry === 'logistics')
     case 'fire': return open && t.type === 'majorClaim' && (c?.industry === 'semiconductor' || c?.industry === 'manufacturing')
     case 'solar': return open && t.type === 'majorClaim' && c?.industry === 'renewables'
@@ -110,9 +113,9 @@ export function triggerEvent(s: GameState, id: EventTemplateId, target = targetF
 export function evaluateEvents(s: GameState, changes: Task[], next: () => number) {
   for (const task of changes) if (task.type === 'majorClaim' && task.createdDay === s.gameDay) {
     const client = s.clients.find(c => c.id === task.clientId)!
-    const id = client.industry === 'renewables' ? 'E16' : client.industry === 'manufacturing' ||
-      client.industry === 'semiconductor' && next() < 0.5 ? 'E15' : 'E14'
-    triggerEvent(s, id, { task, client })
+    const target = { task, client }
+    const pool = ids.filter(id => events[id].major && matches(s, id, target))
+    if (pool.length) triggerEvent(s, pool[Math.floor(next() * pool.length)]!, target)
   }
   if (!intervalReady(s)) return
   const lastRaise = s.events.history.filter(e => e.templateId === 'E24').at(-1)

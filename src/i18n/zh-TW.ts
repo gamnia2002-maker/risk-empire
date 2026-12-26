@@ -64,7 +64,8 @@ export const titles = {
   equipment: '設備與擴建',
 }
 export const person = (e: { id: string; name: string }) =>
-  (({ S001: '林柏翰', S002: '吳彥廷', S003: '陳薇安', S004: '黃佳敏' }) as Record<string, string>)[e.id] ?? e.name
+  (({ S001: '林柏翰', S002: '吳彥廷', S003: '陳薇安', S004: '黃佳敏' }) as Record<string, string>)[e.id] ??
+  e.name
 const local: Partial<Record<EventTemplateId, string>> = {
   E14: '人工智慧伺服器重大貨損',
   E19: '業務部反映再保進度落後',
@@ -73,7 +74,7 @@ const local: Partial<Record<EventTemplateId, string>> = {
   E23: '營運部拒絕急件',
 }
 export const eventName = (id: EventTemplateId) => local[id] ?? events[id].name
-export const money = (n: number) => 'NT$ ' + n.toLocaleString('zh-TW')
+export const money = (n: number) => n.toLocaleString('zh-TW') + ' 元'
 export function date(day: number) {
   const d = Math.max(day - 1, 0),
     t = balance.time

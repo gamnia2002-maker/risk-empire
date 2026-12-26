@@ -1,4 +1,5 @@
 import { balance } from '../../data/balance'
+import { synergy } from '../brokerage'
 import { teamEffects } from '../employees/traits'
 import { clamp, roundWU } from '../employees/attributes'
 import { dailyCapacity, quality, updateEmployee } from '../employees/productivity'
@@ -25,7 +26,8 @@ export function assignWork(s: GameState, tasks: Task[], day: number) {
   for (const task of tasks) {
     let remaining = roundWU(task.requiredWU - task.completedWU)
     const team = staff.filter(a => a.e.department === task.department && a.e.forcedRestDay !== day)
-    const capacities = team.map(a => dailyCapacity(a.e, task, rooms.get(a.e)!))
+    const speed = task.type === 'majorClaim' ? 1 + synergy(s, task.clientId, 'claim') * balance.team.claimSpeed : 1
+    const capacities = team.map(a => dailyCapacity(a.e, task, rooms.get(a.e)!) * speed)
     const demand = remaining / capacities.reduce((sum, n) => sum + n, 0)
     for (const [i, a] of team.entries()) {
       a.load += demand

@@ -72,12 +72,14 @@ export class OfficeController {
   advance(seconds: number) {
     const dt = this.paused || this.reduced ? 0 : Math.min(seconds, 0.1)
     this.time += dt
+    const idle = this.actors.filter((a) => a.activity === 'idle' && !a.rest)
+    const huddle = idle.length >= 2 && this.time % 64 >= 14 && this.time % 64 < 28 ? idle.slice(0, 2) : []
     let breaks = 0,
       meetings = 0
     for (const a of this.actors) {
       const phase = (this.time + 31 + a.style * 13) % 64
       const breakTime = a.rest || (a.activity === 'idle' && phase >= 36 && phase < 48)
-      const pose = breakTime ? 'coffee' : a.activity
+      const pose = huddle.includes(a) ? 'meeting' : breakTime ? 'coffee' : a.activity
       const goal =
         (pose === 'coffee' ? breakSpots[breaks++] : pose === 'meeting' ? meetingSpots[meetings++] : a.home) ??
         a.home
@@ -85,16 +87,23 @@ export class OfficeController {
         Object.assign(a, goal)
         a.route = []
       } else if (distance(a.route.at(-1) ?? a, goal)) {
-        // Finish the current edge before rerouting, even on a mid-step task change.
+        // 先走完當前路段，再依新任務重新規劃。
         const next = a.route[0]
         a.route = findPath(this.grid, next ?? a, goal).slice(next ? 0 : 1)
       }
-      const step = a.route[0]
-      if (step) {
-        const fraction = distance(a, step) ? Math.min(1, (dt * 2.6) / distance(a, step)) : 1
-        a.x += (step.x - a.x) * fraction
-        a.y += (step.y - a.y) * fraction
-        if (fraction === 1) a.route.shift()
+      let remaining = dt * 2.6
+      while (remaining > 0 && a.route.length) {
+        const step = a.route[0]!
+        const length = distance(a, step)
+        if (length <= remaining) {
+          Object.assign(a, step)
+          a.route.shift()
+          remaining -= length
+        } else {
+          a.x += ((step.x - a.x) * remaining) / length
+          a.y += ((step.y - a.y) * remaining) / length
+          break
+        }
       }
       a.pose = a.route.length ? 'walking' : pose
       a.bubble = a.pose === 'walking' ? '' : dialogues[a.pose === 'work' ? a.department : a.pose]
