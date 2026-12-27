@@ -1,28 +1,19 @@
+import { living as l } from '../i18n/zh-TW'
+import { backupProficiency, present } from '../engine/tasks/delegation'
 import { bonusPolicies, type BonusPolicy } from '../data/career'
 import { evaluateCompanyLevel } from '../engine/employees/career'
-import { useState } from 'react'
-import { brokerage } from '../state/gameStore'
-import { notify } from '../state/uiStore'
+import { useEffect, useState } from 'react'
+import { brokerage, dispatch } from '../state/gameStore'
+import { notify, useUI } from '../state/uiStore'
 import { renewalLabels, negotiationLabels, specialtyLabels } from '../data/specialties'
 import { gameMonth } from '../engine/clock'
 import { profitSince } from '../engine/economy/ledger'
 import { monthlyExpenses } from '../engine/economy/payroll'
 import { balance } from '../data/balance'
 import type { Client, GameState, RenewalStrategy, RiStance } from '../engine/types'
-import {
-  tr,
-  copy,
-  categories,
-  date,
-  departments,
-  departmentIds,
-  person,
-  lines,
-  money,
-} from '../i18n'
+import { tr, copy, categories, date, departments, departmentIds, person, lines, money } from '../i18n'
 
-export const clientName = (c: Client) =>
-  copy(c.companyNameZh, c.companyNameEn)
+export const clientName = (c: Client) => copy(c.companyNameZh, c.companyNameEn)
 function Strategy({ client: c, game }: { client: Client; game: GameState }) {
   const [team, setTeam] = useState(c.taskForce)
   const changed = team.length !== c.taskForce.length || team.some((id) => !c.taskForce.includes(id))
@@ -105,7 +96,66 @@ function Strategy({ client: c, game }: { client: Client; game: GameState }) {
     </details>
   )
 }
+function Contacts({ game: s, client: c }: { game: GameState; client: Client }) {
+  const backup = s.employees.find((e) => e.id === c.backupOwnerId)
+  const owner = s.employees.find((e) => e.id === c.primaryOwnerId)
+  return (
+    <div className="contacts">
+      <div className="row">
+        {c.size === 'large' && <b>VIP</b>}
+        {tr(l.owner)}
+        {owner ? (
+          person(owner)
+        ) : (
+          <select
+            aria-label={tr(l.owner)}
+            value=""
+            onChange={(event) =>
+              dispatch({ type: 'reassignClientOwner', clientId: c.id, employeeId: event.target.value })
+            }
+          >
+            <option value="" disabled>
+              {tr('未指派')}
+            </option>
+            {s.employees
+              .filter((e) => present(e) && e.department === 'CE')
+              .map((e) => (
+                <option key={e.id} value={e.id}>
+                  {person(e)}
+                </option>
+              ))}
+          </select>
+        )}
+      </div>
+      <label className="row">
+        {tr(l.backup)}
+        <select
+          value={c.backupOwnerId ?? ''}
+          onChange={(event) =>
+            dispatch({ type: 'assignBackupContact', clientId: c.id, employeeId: event.target.value || null })
+          }
+        >
+          <option value="">{tr('未指派')}</option>
+          {s.employees
+            .filter((e) => e.id !== c.primaryOwnerId)
+            .map((e) => (
+              <option key={e.id} value={e.id}>
+                {person(e)}
+              </option>
+            ))}
+        </select>
+      </label>
+      <small className="proficiency">
+        K {backup && backupProficiency(backup).toFixed(2) + ' · '}0.95 → 1.00
+      </small>
+    </div>
+  )
+}
 export function Clients({ game: s }: { game: GameState }) {
+  const selected = useUI((ui) => ui.selectedClientId)
+  useEffect(() => {
+    if (selected) document.getElementById('client-' + selected)?.scrollIntoView({ block: 'start' })
+  }, [selected])
   const open = s.opportunities.filter((o) => o.status === 'open')
   const active = s.policies.filter((p) => p.status === 'active').sort((a, b) => a.expiryDay - b.expiryDay)
   const clients = new Map(s.clients.map((c) => [c.id, c]))
@@ -122,6 +172,7 @@ export function Clients({ game: s }: { game: GameState }) {
   }
   return (
     <>
+      <p className="fiction">{tr(l.fiction)}</p>
       <h3>
         {tr('洽談中商機 ·')} {open.length}
       </h3>
@@ -142,7 +193,11 @@ export function Clients({ game: s }: { game: GameState }) {
       </h3>
       {!active.length && <p>{tr('目前沒有有效保單。')}</p>}
       {active.map((p) => (
-        <article key={p.id}>
+        <article
+          key={p.id}
+          id={'client-' + p.clientId}
+          className={selected === p.clientId ? 'selected-client' : ''}
+        >
           {client(p.clientId)}
           <p>{p.lines.map((l) => tr(lines[l])).join(tr('、'))}</p>
           <small>
@@ -158,6 +213,7 @@ export function Clients({ game: s }: { game: GameState }) {
                   : tr('保障中')}
             </b>
           </div>
+          <Contacts game={s} client={clients.get(p.clientId)!} />
           <Strategy game={s} client={clients.get(p.clientId)!} />
         </article>
       ))}

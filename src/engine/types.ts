@@ -196,8 +196,7 @@ export type LedgerEntry = Readonly<{
 
 type Digit = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
 export type OfficeDecision = 'firefighter_burnout_complaint' | 'resigned_client_reassignment'
-export type ActivityType = OfficeDecision | 'client_owner_absent_call' | 'coworker_auto_covered' |
-  'multi_staff_absent_alert' | 'owner_returned_handover' | 'paid_leave' | 'raise' | 'bonus'
+export type ActivityType = typeof import('../data/events').officeActivityTypes[number]
 export type EventTemplateId = OfficeDecision | `E0${Digit}` | `E1${0 | Digit}` | `E2${0 | Digit}` | `E3${0 | Digit}` | `E4${0 | 1 | 2}`
 export type EventOptionId = 'A' | 'B' | 'C'
 export type EventEffect =

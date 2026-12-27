@@ -166,7 +166,7 @@ test('CEO paid leave, permanent raise and same-day idempotent spot bonus', () =>
   Object.assign(e,{ fatigue: 60, morale: 40, delegationPressure: 50, salarySatisfaction: 40 })
   grantPaidLeave(s,e.id)
   grantPaidLeave(s,e.id)
-  expect(e).toMatchObject({ fatigue:42, morale:48, delegationPressure:35, absenceStartDay:0, absenceEndDay:1 })
+  expect(e).toMatchObject({ fatigue:42, morale:48, delegationPressure:35, absenceStartDay:0, absenceEndDay:2 })
   const risk = retentionRisk(e)
   grantSpotRaiseOrBonus(s,e.id,'raise')
   expect(e.salary).toBe(75500)
@@ -245,4 +245,46 @@ test('multi-staff alert is coalesced and the feed remains bounded', () => {
   }
   expect(s.recentOfficeActivities).toHaveLength(80)
   expect(s.recentOfficeActivities[0]!.day).toBe(6)
+})
+
+test('a CEO leave covers the next production day, then the owner returns rested', () => {
+  const s = createInitialState(23)
+  const e = s.employees[0]!
+  e.fatigue = 60
+  enqueue(s, 'CE', 'maintenance', s.clients[0]!.id, 1, 0, 8).requiredWU = 30
+  grantPaidLeave(s, e.id)
+  const away = stepDay(s)
+  expect(away.employees[0]).toMatchObject({ attendanceStatus: 'on_leave', fatigue: 30 })
+  expect(away.tasks.flatMap(t => t.contributions).filter(c => c.employeeId === e.id)).toEqual([])
+  const back = stepDay(away)
+  expect(back.employees[0]?.attendanceStatus).toBe('present')
+  expect(back.employees[0]!.fatigue).toBeLessThan(60)
+})
+
+test('VIP backup K improves from 0.95 with experience and caps at 1.00', () => {
+  for (const [experience, k] of [[0, .95], [3, .98], [5, 1], [10, 1]] as const) {
+    const { s, backup, t } = setup()
+    backup.delegationExperience = experience
+    work(s)
+    expect(t.delegationK).toBeCloseTo(k)
+  }
+})
+
+test('different command IDs cannot compound a same-day raise across a save', () => {
+  const s = createInitialState(1)
+  const raise = { type: 'grantSpotRaiseOrBonus', employeeId: s.employees[0]!.id, mode: 'raise' } as const
+  const once = applyCommand(s, { ...raise, commandId: 'first' })
+  const twice = applyCommand(reload(once), { ...raise, commandId: 'again' })
+  expect(twice.employees[0]).toEqual(once.employees[0])
+  expect(twice.employees[0]!.salary).toBe(75500)
+})
+
+test('a department transfer releases accounts without announcing a resignation', () => {
+  const s = createInitialState(23)
+  const employeeId = s.clients[0]!.primaryOwnerId!
+  const moved = applyCommand(s, { type: 'assignEmployeeDepartment', employeeId, department: 'RI', commandId: 'transfer' })
+  expect(moved.clients[0]).toMatchObject({ primaryOwnerId: null, handoverStatus: 'needsOwner' })
+  expect(moved.events.pending).toEqual([])
+  expect(moved.resignedEmployees).toEqual([])
+  expect(moved.recentOfficeActivities).toEqual([])
 })

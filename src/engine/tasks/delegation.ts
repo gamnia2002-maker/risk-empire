@@ -11,26 +11,32 @@ export const capable = (e: Employee, t: Task) => e.department === t.department |
 
 type Availability = { e: Employee; time: number; critical: boolean; work: number; load: number }
 
+const backupBase = 0.95
+const proficiency = (base: number, e: Employee) => Math.min(1, base + e.delegationExperience / 100)
+export const backupProficiency = (e: Employee) => proficiency(backupBase, e)
+
 export function chooseDelegate(c: Client, t: Task, owner: Employee | undefined, staff: Availability[]) {
   let best: { e: Employee; base: number } | undefined
   for (const { e, time, critical } of staff) {
     if (!present(e) || !capable(e, t) || time <= 0 || e.id === c.primaryOwnerId) continue
     const backup = e.id === c.backupOwnerId
     if (!backup && (critical || time <= 0.30)) continue
-    const base = backup ? 0.95 : e.department !== t.department ? 0.55 :
+    const base = backup ? backupBase : e.department !== t.department ? 0.55 :
       e.specialty === owner?.specialty ? 0.90 : 0.75
     if (!best || best.base < base) best = { e, base }
   }
-  if (best) return { e: best.e, k: Math.min(1, best.base + best.e.delegationExperience / 100) }
+  if (best) return { e: best.e, k: proficiency(best.base, best.e) }
 }
 
 // A repeated call reuses its task, including a call answered earlier today.
 export function requestClientCall(s: GameState, clientId: string) {
-  check(s.clients.some(c => c.id === clientId && c.status !== 'lost'), 'Unavailable client')
+  const client = s.clients.find(c => c.id === clientId && c.status !== 'lost')
+  check(client, 'Unavailable client')
   const prior = s.tasks.find(t => t.clientId === clientId && t.serviceCall &&
     (t.createdDay === s.gameDay || !('closedDay' in t)))
   if (prior) return prior
   const t = enqueue(s, 'CE', 'maintenance', clientId, 1, s.gameDay, s.gameDay)
+  if (s.employees.some(e => e.id === client.primaryOwnerId && present(e))) activity(s, 'call', clientId)
   t.serviceCall = true
   return t
 }
@@ -70,7 +76,7 @@ export function releaseEmployee(s: GameState, e: Employee, departed = false) {
     if (departed) c.primaryOwnerId = null
     if (c.status === 'lost') continue
     c.handoverStatus = departed ? 'needsOwner' : 'pendingHandover'
-    if (departed && c.status === 'active') {
+    if (departed && e.employmentStatus === 'resigned' && c.status === 'active') {
       activity(s, 'resigned_client_reassignment', c.id)
       triggerEvent(s, 'resigned_client_reassignment', { client: c })
     }

@@ -1,5 +1,5 @@
 import { capable } from '../engine/tasks/delegation'
-import { officeActivityCopy } from '../data/events'
+import { officeActivityTypes } from '../data/events'
 import { achievements } from '../data/achievements'
 import { gameMonth } from '../engine/clock'
 import { evaluateCompanyLevel } from '../engine/employees/career'
@@ -91,7 +91,7 @@ const employee = {
   growthThisMonth: between(0,b.staff.monthlyGrowthCap,true), forcedRestDay: nullable(nat),
 }
 const schema = shape({
-  recentOfficeActivities: list(shape({ type: one(...Object.keys(officeActivityCopy)), targetId: text, day: nat,
+  recentOfficeActivities: list(shape({ type: one(...officeActivityTypes), targetId: text, day: nat,
     params: x => record(x) && Object.values(x).every(text) })),
   pendingServiceRequests: list(shape({ clientId: text, taskId: text, createdDay: nat })),
   resignedEmployees: list(shape({ ...employee, employmentStatus: one('resigned'), resignedDay: nat,

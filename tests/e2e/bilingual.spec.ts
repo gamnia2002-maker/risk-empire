@@ -187,13 +187,11 @@ test('Traditional Chinese entry, live English events and historical reviews', as
     revision: 1,
   })
   page.once('dialog', (d) => d.accept())
-  await page
-    .locator('input[type=file]')
-    .setInputFiles({
-      name: 'event.json',
-      mimeType: 'application/json',
-      buffer: Buffer.from(JSON.stringify(payload)),
-    })
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'event.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(payload)),
+  })
   await expect(page.locator('dialog .option')).toHaveCount(3)
   await check(page)
   await page.locator('dialog .option').last().click()
@@ -206,5 +204,131 @@ test('Traditional Chinese entry, live English events and historical reviews', as
   await page.locator('aside summary').click()
   await expect(page.locator('details .review')).toContainText('Reputation')
   await expect(page.locator('.badge[data-unlocked=true]').first()).toContainText('Unlocked')
+  await check(page)
+})
+
+test('Living office movement, CEO care, leave marker, alerts, feed and VIP cover', async ({ page }) => {
+  await page.goto('./?lang=en')
+  await page.locator('.launch').click()
+  await page.getByText('Skip', { exact: true }).click()
+  await page.locator('.speed button').first().click()
+  await expect(page.locator('canvas')).toBeVisible()
+  const paths = await page.evaluate(async (base) => {
+    const { OfficeController } = await import(base + 'src/renderer/controller.ts')
+    const { useGame } = await import(base + 'src/state/gameStore.ts')
+    const controller = new OfficeController()
+    controller.syncState({ ...useGame.getState().game, speed: 1 })
+    const directions = new Set<string>()
+    for (let i = 0; i < 640; i++) {
+      controller.advance(0.1)
+      for (const a of controller.actors) if (a.pose === 'walking') directions.add(a.direction)
+    }
+    return [...directions].sort()
+  }, '/risk-empire/')
+  expect(paths).toEqual(['back', 'front', 'left', 'right'])
+  const feed = page.locator('.activity-feed button')
+  await expect(feed).toHaveAttribute('aria-expanded', 'false')
+  const close = () => page.getByRole('button', { name: 'Close', exact: true }).click()
+  await page.getByRole('button', { name: 'Staff & recruitment' }).click()
+  const filters = page.locator('.staff-filters button')
+  await expect(filters).toHaveText(['All', 'Alerts', 'Burnout', 'Away'])
+  for (const index of [1, 2, 3, 0]) {
+    await filters.nth(index).click()
+    await expect(page.locator('.member')).toHaveCount(index ? 0 : 4)
+  }
+  await page.locator('.member').first().click()
+  await page.getByText(/Spot raise/).click()
+  await expect(page.getByText(/Spot raise/)).toBeDisabled()
+  await page.getByText(/Spot bonus/).click()
+  await page.getByText('Approve 1 day of paid leave').click()
+  await expect(page.locator('aside')).toContainText('Back on')
+  await check(page)
+  await page.getByLabel('Back to list').click()
+  await filters.last().click()
+  await expect(page.locator('.member')).toHaveCount(1)
+  await close()
+  await expect(page.locator('.smart-alert')).toContainText('Paid leave')
+  await page.locator('.smart-alert').click()
+  await page.locator('aside summary').first().click()
+  await expect(page.getByText(/No cover yet/).first()).toBeVisible()
+  await close()
+  const canvas = page.locator('canvas')
+  const rect = (await canvas.boundingBox())!
+  const zoom = rect.height > 1.15 * rect.width ? 1.65 : 1
+  const scale = Math.min(rect.width / 1296, rect.height / 784) * zoom
+  // Seat 1 projects at (0, 96), 32 world pixels below the calendar marker.
+  await canvas.click({ position: { x: rect.width / 2, y: rect.height / 2 - 184 * scale } })
+  await expect(page.locator('aside.inspect')).toContainText('Paid leave')
+  await close()
+  await feed.click()
+  await expect(page.locator('.activity-feed li')).toHaveCount(3)
+  await expect(page.locator('.activity-feed ol')).toContainText('Paid leave approved')
+  await check(page)
+  expect(
+    await page.evaluate(() => {
+      const controls = [
+        ...document.querySelectorAll(
+          '.activity-feed button,.activity-feed ol,.smart-alert,.daylight,.recenter,.floors,.furnish,footer,nav,.hud',
+        ),
+      ]
+      return controls.flatMap((el, i) => {
+        const a = el.getBoundingClientRect()
+        return controls
+          .slice(i + 1)
+          .filter((other) => {
+            const b = other.getBoundingClientRect()
+            return a.x < b.right && b.x < a.right && a.y < b.bottom && b.y < a.bottom
+          })
+          .map((other) => el.className + '/' + other.className)
+      })
+    }),
+  ).toEqual([])
+  await feed.click()
+  await expect(page.locator('.activity-feed ol')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Clients & policies' }).click()
+  await expect(page.locator('.fiction')).toContainText('fictional')
+  const select = page.getByLabel('Backup contact').first()
+  await select.selectOption({ index: 1 })
+  await expect(page.locator('.proficiency').first()).toHaveText('K 0.95 · 0.95 → 1.00')
+  await select.selectOption({ index: 2 })
+  await check(page)
+})
+
+test('ordinary event pauses, defers, resumes and links to an unassigned VIP', async ({ page }) => {
+  await page.goto('./?lang=en')
+  await page.locator('.launch').click()
+  await page.getByText('Skip', { exact: true }).click()
+  await page.getByRole('button', { name: 'Settings & saves' }).click()
+  const game = createInitialState(5)
+  game.speed = game.resumeSpeed = 3
+  game.employees[0]!.fatigue = 86
+  game.clients[0]!.size = 'large'
+  expect(triggerEvent(game, 'E22')).toBeDefined()
+  const payload = validateSave({
+    ...game,
+    schemaVersion: SCHEMA_VERSION,
+    gameVersion: '1.1.0',
+    saveId: 'test',
+    revision: 1,
+  })
+  page.once('dialog', (d) => d.accept())
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'office.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(payload)),
+  })
+  const speeds = page.locator('.speed button')
+  await expect(page.locator('dialog')).toBeVisible()
+  await expect(speeds.first()).toHaveAttribute('aria-pressed', 'true')
+  await page.getByText('Decide later').click()
+  await expect(speeds.last()).toHaveAttribute('aria-pressed', 'true')
+  await page.locator('.bell').click()
+  await expect(speeds.first()).toHaveAttribute('aria-pressed', 'true')
+  await page.locator('dialog .option').first().click()
+  await expect(speeds.last()).toHaveAttribute('aria-pressed', 'true')
+  await speeds.first().click()
+  await page.locator('.smart-alert').click()
+  await expect(page.locator('.selected-client')).toContainText('VIP')
+  await page.locator('.selected-client select').first().selectOption({ index: 1 })
   await check(page)
 })

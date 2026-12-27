@@ -134,14 +134,8 @@ export const events: Record<EventTemplateId, Template> = {
     option('短租會議室', ['CASH', -8000], ['REP', 1]), option('分時接待', ['FAT', 3]), 'management'),
 }
 
-export const officeActivityCopy = {
-  client_owner_absent_call: ['客戶來電，負責人不在。', 'Client called while the owner was away.'],
-  coworker_auto_covered: ['同仁已接手服務。', 'A coworker took the call.'],
-  multi_staff_absent_alert: ['部門有多位同仁請假。', 'Several team members are away.'],
-  firefighter_burnout_complaint: ['同仁反映代理工作過多。', 'A coworker reported excessive coverage work.'],
-  owner_returned_handover: ['案件已交回負責人。', 'Work returned to the account owner.'],
-  resigned_client_reassignment: ['負責人離職，請安排交接。', 'The owner has left. Reassign the account.'],
-  paid_leave: ['已核准有薪休假。', 'Paid leave approved.'],
-  raise: ['已調高薪資。', 'Salary increased.'],
-  bonus: ['已發放即時獎金。', 'Spot bonus paid.'],
-} satisfies Record<import('../engine/types').ActivityType, [string, string]>
+export const officeActivityTypes = [
+  'deal', 'claim', 'call', 'absence', 'client_owner_absent_call', 'coworker_auto_covered',
+  'multi_staff_absent_alert', 'firefighter_burnout_complaint', 'owner_returned_handover',
+  'resigned_client_reassignment', 'paid_leave', 'raise', 'bonus',
+] as const

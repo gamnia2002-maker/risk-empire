@@ -1,10 +1,11 @@
+import { isAbnormalMood } from '../engine/employees/mood'
 import { tr } from '../i18n'
 import type { Floor } from '../data/office'
 import { Application, Container, Graphics } from 'pixi.js'
 import type { Department, GameState } from '../engine/types'
 import { camera } from './camera'
 import { weeklyLight, type Daylight } from './daylight'
-import { activityIcon, drawCharacter } from './characters'
+import { moodIcon, drawCharacter } from './characters'
 import { OfficeController } from './controller'
 import { depth, project, unproject, type Point } from './isometric'
 import { furnish, label } from './officeArt'
@@ -21,7 +22,8 @@ export class OfficeScene {
   private controller = new OfficeController()
   private observer?: ResizeObserver
   private camera?: ReturnType<typeof camera>
-  private figures = new Map<string, { body: Graphics; icon: Graphics; last: string }>()
+  private leave = new Map<string, Graphics>()
+  private figures = new Map<string, { body: Graphics; icon: Graphics; last: string; mood: string }>()
   private decor?: ReturnType<typeof furnish>
   private mode: Daylight = 'morning'
   private initialized = false
@@ -117,6 +119,7 @@ export class OfficeScene {
       c.grid.seats.length,
       state.office.decor.filter((d) => d.floor === floor),
       state.equipment,
+      c.away,
       c.actors.map((a) => [a.id, a.seatId]),
     ])
     if (layout !== this.layout) {
@@ -128,11 +131,23 @@ export class OfficeScene {
       this.initialized = false
       for (const f of this.figures.values()) f.icon.destroy()
       this.figures.clear()
+      for (const badge of this.leave.values()) badge.destroy()
+      this.leave.clear()
+      for (const seat of c.away) {
+        const chair = this.world.addChild(new Graphics())
+        chair.position.copyFrom(project(seat))
+        chair.zIndex = depth(seat)
+        chair.roundRect(-14, -34, 28, 25, 6).fill(0x35465b).ellipse(0, -10, 15, 6).fill(0x526277)
+        const badge = this.overlay.addChild(new Graphics())
+        moodIcon(badge, 'away')
+        this.leave.set(seat.id, badge)
+      }
       for (const a of c.actors)
         this.figures.set(a.id, {
           body: this.world.addChild(new Graphics()),
           icon: this.overlay.addChild(new Graphics()),
           last: '',
+          mood: '',
         })
     }
 
@@ -149,15 +164,16 @@ export class OfficeScene {
     const frame = Math.floor(c.time * 12) % 8
     for (const a of c.actors) {
       const figure = this.figures.get(a.id)!
-      const key =
-        a.pose +
-        a.department +
-        (['walking', 'work', 'overtime', 'meeting', 'phone', 'coffee'].includes(a.pose) ? frame : '')
+      const key = [a.pose, a.direction, a.department, a.upgrade, a.mood, frame].join('/')
       if (figure.last !== key) {
         drawCharacter(figure.body, a, frame)
-        if (!figure.last.startsWith(a.pose)) activityIcon(figure.icon, a.pose)
+        if (figure.mood !== a.mood) {
+          moodIcon(figure.icon, a.mood)
+          figure.mood = a.mood
+        }
         figure.last = key
       }
+      figure.icon.visible = window.innerWidth >= 768 || isAbnormalMood(a.mood)
       figure.body.position.copyFrom(project(a))
       const icon = figure.icon
       icon.position.copyFrom(this.world.toGlobal(project(a)))
@@ -170,6 +186,11 @@ export class OfficeScene {
         this.marker.zIndex = depth(a)
       }
       figure.body.zIndex = depth(a) + 0.1
+    }
+    for (const seat of c.away) {
+      const badge = this.leave.get(seat.id)!
+      badge.position.copyFrom(this.world.toGlobal(project(seat)))
+      badge.y -= 32 * this.world.scale.x
     }
     const scale = Math.min(1.2, Math.max(0.76, this.world.scale.x))
     zones.forEach((z, i) => {
@@ -200,9 +221,18 @@ export class OfficeScene {
   }
 
   snapshot() {
-    return this.controller.actors.map(({ id, seatId, x, y, pose }) => {
+    return this.controller.actors.map(({ id, seatId, x, y, pose, direction, mood }) => {
       const point = this.world.toGlobal(project({ x, y }))
-      return { id, seatId, x, y, pose, screen: { x: point.x, y: point.y - 30 * this.world.scale.x } }
+      return {
+        id,
+        seatId,
+        x,
+        y,
+        pose,
+        direction,
+        mood,
+        screen: { x: point.x, y: point.y - 30 * this.world.scale.x },
+      }
     })
   }
 
@@ -219,6 +249,9 @@ export class OfficeScene {
       const q = this.world.toGlobal(project(point))
       target({ x: q.x, y: q.y - 27 * scale }, 34 * scale, 32 * scale, () => this.selectEquipment(id))
     }
+    for (const [id, badge] of this.leave) target(badge, 22, 22, () => this.selectEmployee(id))
+    for (const [id, { icon }] of this.figures)
+      if (icon.visible) target(icon, 22, 22, () => this.selectEmployee(id))
     for (const a of this.snapshot()) {
       target(a.screen, 19 * scale, 38 * scale, () => this.selectEmployee(a.id))
     }

@@ -70,7 +70,9 @@ export function Decision({ event: e, game: s }: { event: PendingEvent; game: Gam
       }}
     >
       <div className="eyebrow">
-        {e.major ? tr('重大理賠 ・ 營運暫停') : tr('待決事件 ・') + ' ' + date(s.gameDay)}
+        {e.major
+          ? tr('重大理賠 ・ 營運暫停')
+          : tr('待決事件 ・') + ' ' + date(s.gameDay) + ' · ' + tr('暫停')}
       </div>
       <h2 id="decision">{eventName(e.templateId)}</h2>
       <p>{eventDescription(e.templateId)}</p>

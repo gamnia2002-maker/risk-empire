@@ -119,3 +119,21 @@ it('同仁跨樓層調派後，只在新樓層的指定座位顯示', () => {
   controller.syncState(game, 2)
   expect(controller.actors).toHaveLength(0)
 })
+
+it('keeps only a desk marker through leave, sickness and rest, then removes it on departure', () => {
+  const s = createInitialState(17)
+  const employee = s.employees[0]!
+  const c = new OfficeController()
+  c.syncState(s)
+  const home = c.actors[0]!.home
+  for (const status of ['on_leave', 'sick_leave', 'forced_rest'] as const) {
+    employee.attendanceStatus = status
+    c.syncState(s)
+    expect(c.actors.some(a => a.id === employee.id)).toBe(false)
+    expect(c.away).toEqual([{ ...home, id: employee.id }])
+  }
+  employee.employmentStatus = 'resigned'
+  c.syncState(s)
+  expect(c.away).toEqual([])
+  expect(c.actors).toHaveLength(3)
+})

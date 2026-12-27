@@ -46,7 +46,7 @@ export function grantPaidLeave(s: GameState, id: string) {
   const e = employee(s, id)
   if (e.attendanceStatus === 'on_leave' && e.absenceStartDay === s.gameDay) return
   check(present(e), 'Employee unavailable')
-  startAbsence(s, e, 'on_leave', 1)
+  startAbsence(s, e, 'on_leave', 1, 'nextShift')
   e.fatigue = clamp(e.fatigue - 18)
   e.morale = clamp(e.morale + 8)
   e.delegationPressure = clamp(e.delegationPressure - 15)
@@ -64,8 +64,11 @@ export function grantSpotRaiseOrBonus(s: GameState, id: string, mode: 'raise' | 
     }
   } else {
     check(mode === 'raise', 'Invalid compensation')
+    const key = `raise:${id}:${s.gameDay}`
+    if (s.processedCommandIds.includes(key)) return
     const salary = Math.round(e.salary * 1.08 / 500) * 500
     check(Number.isSafeInteger(salary) && salary > 0, 'Invalid salary')
+    s.processedCommandIds.push(key)
     e.salary = salary
   }
   e.salarySatisfaction = clamp(e.salarySatisfaction + (mode === 'bonus' ? 12 : 18))

@@ -1,16 +1,29 @@
+import { deriveEmployeeMood } from '../engine/employees/mood'
 import type { Floor } from '../data/office'
 import { balance } from '../data/balance'
 import { dialogues } from '../data/dialogues'
 import type { Department, GameState, Workstation } from '../engine/types'
 import { breakSpots, createOfficeGrid, meetingSpots } from './officeGrid'
-import { distance, type Point } from './isometric'
+import { project, distance, type Point } from './isometric'
 import { findPath } from './pathfinding'
+
+export type Direction = 'front' | 'back' | 'left' | 'right'
+export function facing(from: Point, to: Point): Direction {
+  const { x, y } = project({ x: to.x - from.x, y: to.y - from.y })
+  if (Math.abs(x) < Math.abs(y) || (x * y > 0 && Math.abs(x) <= 2.1 * Math.abs(y)))
+    return y > 0 ? 'front' : 'back'
+  return x < 0 ? 'left' : 'right'
+}
 
 export type Pose = 'idle' | 'work' | 'phone' | 'meeting' | 'coffee' | 'walking' | 'overtime'
 export interface Actor extends Point {
   id: string
   seatId: string
   department: Department
+  direction: Direction
+  candidate: Direction
+  turning: number
+  mood: ReturnType<typeof deriveEmployeeMood>
   style: number
   upgrade: Workstation | undefined
   home: Point
@@ -24,6 +37,7 @@ export interface Actor extends Point {
 export class OfficeController {
   grid = createOfficeGrid(false)
   actors: Actor[] = []
+  away: (Point & { id: string })[] = []
   time = 0
   reduced = false
   paused = false
@@ -36,9 +50,14 @@ export class OfficeController {
     this.paused = !state.speed
     const previous = new Map(this.actors.map((a) => [a.id, a]))
     this.actors = []
+    this.away = []
     for (const e of state.employees) {
       const home = this.grid.seats.find((s) => s.seatId === e.seatId)?.interaction
-      if (!home || e.floorId !== floor) continue
+      if (!home || e.floorId !== floor || e.employmentStatus !== 'active') continue
+      if (e.attendanceStatus !== 'present') {
+        this.away.push({ ...home, id: e.id })
+        continue
+      }
       const task = state.tasks.find((t) => t.status === 'inProgress' && t.assignedEmployeeIds.includes(e.id))
       const item = state.equipment.find((i) => 'employeeId' in i && i.employeeId === e.id)
       const old = previous.get(e.id)
@@ -56,8 +75,12 @@ export class OfficeController {
         route: [],
         pose: 'idle',
         bubble: '',
+        direction: 'left',
+        candidate: 'left',
+        turning: 0,
         ...(!rebuild && old?.seatId === e.seatId ? old : {}),
         id: e.id,
+        mood: deriveEmployeeMood(e, state),
         seatId: e.seatId,
         home,
         department: e.department,
@@ -93,6 +116,7 @@ export class OfficeController {
         const next = a.route[0]
         a.route = findPath(this.grid, next ?? a, goal).slice(next ? 0 : 1)
       }
+      const before = { x: a.x, y: a.y }
       let remaining = dt * 2.6
       while (remaining > 0 && a.route.length) {
         const step = a.route[0]!
@@ -108,6 +132,22 @@ export class OfficeController {
         }
       }
       a.pose = a.route.length ? 'walking' : pose
+      if (a.pose !== 'walking') {
+        const target =
+          pose === 'meeting'
+            ? { x: 10.5, y: 1 }
+            : pose === 'coffee'
+              ? { x: 0, y: 5 }
+              : { x: a.home.x, y: a.home.y + 1 }
+        a.direction = facing(a, target)
+        a.turning = 0
+      } else if (distance(before, a) > 0.001) {
+        const next = facing(before, a)
+        if (next !== a.candidate) a.turning = 0
+        a.candidate = next
+        a.turning += dt
+        if (a.turning >= 0.14) a.direction = next
+      }
       a.bubble = a.pose === 'walking' ? '' : dialogues[a.pose === 'work' ? a.department : a.pose]
     }
   }

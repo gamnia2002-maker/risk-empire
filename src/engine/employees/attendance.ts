@@ -11,11 +11,12 @@ export const attendanceDefaults = {
   resignedDay: null, salarySatisfaction: 75, delegationPressure: 0, delegationExperience: 0, lastDelegationDay: null,
 } as const
 
-export function startAbsence(s: GameState, e: Employee, status: Exclude<Employee['attendanceStatus'], 'present'>, days: number) {
+export function startAbsence(s: GameState, e: Employee, status: Exclude<Employee['attendanceStatus'], 'present'>, days: number, timing: 'today' | 'nextShift' = 'today') {
   e.attendanceStatus = status
   e.absenceStartDay = s.gameDay
-  e.absenceEndDay = s.gameDay + days
+  e.absenceEndDay = s.gameDay + days + (timing === 'nextShift' ? 1 : 0)
   e.forcedRestDay = null
+  if (timing === 'today') activity(s, 'absence', e.id)
   releaseEmployee(s, e)
 }
 

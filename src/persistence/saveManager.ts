@@ -1,3 +1,4 @@
+import { saveErrorKind } from './errors'
 import type { GameState, SavePayload } from '../engine/types'
 import { SCHEMA_VERSION } from '../engine/types'
 import { check } from '../engine/economy/ledger'
@@ -46,11 +47,13 @@ export function createSaveManager(saveId: string, db: Database = openDatabase(),
 
   function verify(slot: Slot) {
     const l = slot.lease
-    if (lost || !l || l.ownerId !== ownerId || l.epoch !== epoch || (!locks && l.expiresAt <= now())) {
+    if (lost || !l || l.ownerId !== ownerId || l.epoch !== epoch) {
       const error = new Error(busy)
       stop(error)
       throw error
     }
+    // A suspended fallback writer may renew only if neither epoch nor owner changed.
+    if (!locks && l.expiresAt <= now()) slot.lease = { ...l, expiresAt: now() + ttl }
     check((slot.current?.revision ?? 0) === expected, 'Stale revision')
   }
 
@@ -84,13 +87,15 @@ export function createSaveManager(saveId: string, db: Database = openDatabase(),
       })
       expected = acquired.revision
       epoch = acquired.epoch
+      // A Web Lock already holds exclusive ownership, even while the tab sleeps.
+      if (locks) return
       heartbeat = setInterval(() => {
         void serialize(async () => {
           if (epoch === undefined || lost) return
           await db.transact(saveId, slot => {
             verify(slot)
             slot.lease = { ownerId, epoch: epoch!, webLock: !!locks, expiresAt: now() + ttl }
-          }).catch(stop)
+          }).catch(error => { if (saveErrorKind(error) === 'lock') stop(error) })
         })
       }, ttl / 3)
       if (typeof heartbeat === 'object') heartbeat.unref()
@@ -131,6 +136,13 @@ export function createSaveManager(saveId: string, db: Database = openDatabase(),
   return {
     save,
     loadPayload: read,
+    reconnect() {
+      return serialize(async () => {
+        await db.reconnect?.()
+        if (locks || lost || epoch === undefined) return
+        await db.transact(saveId, verify)
+      })
+    },
     async load() {
       const payload = await read()
       return payload ? snapshot(payload) : null
@@ -165,7 +177,11 @@ export function createSaveManager(saveId: string, db: Database = openDatabase(),
 export function attachAutosave(manager: ReturnType<typeof createSaveManager>, get: () => GameState,
   pause: () => void, onError: (error: unknown) => void) {
   let previous = get()
-  const save = () => { void manager.save(get()).catch(onError) }
+  let saved = previous
+  const save = () => {
+    const state = get()
+    if (state !== saved) void manager.save(state).then(() => { saved = state }, onError)
+  }
   const timer = setInterval(save, 30000)
   function visibility() {
     if (document.hidden) {

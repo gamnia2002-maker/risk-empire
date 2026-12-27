@@ -1,3 +1,4 @@
+import { activity } from '../events/activity'
 import { balance as b } from '../../data/balance'
 import type { Client, GameState, Policy } from '../types'
 import { clamp } from '../employees/attributes'
@@ -24,6 +25,7 @@ export function activate(s: GameState, c: Client, p: Policy, quality: number) {
     p.clientConfirmed && p.insurerConfirmed && p.operationConfirmed, 'Incomplete policy')
   const placement = s.placements.find(x => x.id === p.placementId)
   check(!p.placementId || placement?.status === 'confirmed' && placement.operationConfirmed, 'Missing capacity')
+  activity(s, 'deal', c.id)
   p.status = 'active'
   p.startDay = s.gameDay
   p.expiryDay = s.gameDay + b.time.daysPerYear
