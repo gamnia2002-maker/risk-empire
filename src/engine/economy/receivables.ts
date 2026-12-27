@@ -1,3 +1,4 @@
+import { repayArrears } from './survival'
 import { balance } from '../../data/balance'
 import type { GameState, Receivable, RevenueSource } from '../types'
 import { check, post, rate } from './ledger'
@@ -49,6 +50,7 @@ export function settle(s: GameState, id: string, kind: 'collection' | 'writeOff'
   if (s.ledger.some(e => e.transactionKey === key)) return false
   check(amount <= r.amount && (!installment || installment.id.length), 'Invalid installment')
   if (!post(s, { kind, transactionKey: key, receivableId: id, amount, day })) return false
+  if (kind === 'collection' && s.company.everHadArrears) repayArrears(s)
   r.amount -= amount
   if (!r.amount) s.receivables[index] = { ...r, status: kind === 'collection' ? 'collected' : 'writtenOff',
     settlementKey: key, settledDay: day }

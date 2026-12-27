@@ -9,11 +9,11 @@ export function supports(department: Department, specialty: Specialty) {
 }
 
 export function training(a: Candidate['attributes'], department?: Department) {
-  const strengths = { CE: a.BD, RI: a.NEG, Claim: a.ANA, Operation: a.OPS }
+  const strengths = { CE: a.sales, RI: a.globalMarket, Claim: a.claims, Operation: a.management }
   const roles = Object.keys(strengths) as Department[]
   const role = department ?? roles.sort((x,y) => strengths[y] - strengths[x])[0]!
   const pool = specialties[role]
-  return { specialty: pool[a.INS % pool.length]!, specialtyProficiency: 0.8 + strengths[role] / 200 }
+  return { specialty: pool[a.expertise % pool.length]!, specialtyProficiency: 0.8 + strengths[role] / 200 }
 }
 
 export function validTeam(s: GameState, ids: string[]) {

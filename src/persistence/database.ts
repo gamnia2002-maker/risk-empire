@@ -8,6 +8,7 @@ export interface Lease {
   expiresAt: number
 }
 export interface Slot {
+  v5Backup?: unknown
   current?: SavePayload
   backups: SavePayload[]
   lease?: Lease
@@ -37,9 +38,11 @@ export function openDatabase(factory?: IDBFactory): Database {
     const ready = new Promise<IDBDatabase>((resolve, reject) => {
       const source = factory ?? globalThis.indexedDB
       if (!source) throw new DOMException('IndexedDB unavailable', 'NotSupportedError')
-      const request = source.open('risk-empire', 1)
+      const request = source.open('risk-empire', 2)
       request.onupgradeneeded = () => {
         const db = request.result
+        db.createObjectStore('legacyBackups')
+        if (db.objectStoreNames.contains('saves')) return
         db.createObjectStore('saves', { keyPath: 'saveId' })
         db.createObjectStore('backups', { keyPath: ['saveId', 'revision'] })
         db.createObjectStore('leases', { keyPath: 'saveId' })
@@ -66,12 +69,14 @@ export function openDatabase(factory?: IDBFactory): Database {
 
   function execute<T>(db: IDBDatabase, id: string, change: (slot: Slot) => T) {
     return new Promise<T>((resolve, reject) => {
-      const tx = db.transaction(['saves', 'backups', 'leases'], 'readwrite')
+      const tx = db.transaction(['saves', 'backups', 'leases', 'legacyBackups'], 'readwrite')
       const saves = tx.objectStore('saves')
       const backups = tx.objectStore('backups')
       const leases = tx.objectStore('leases')
       const current = saves.get(id)
       const history = backups.getAll(IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER]))
+      const legacy = tx.objectStore('legacyBackups')
+      const raw = legacy.get(id)
       const lease = leases.get(id)
       let result: T
       let failure: unknown
@@ -79,8 +84,9 @@ export function openDatabase(factory?: IDBFactory): Database {
       tx.onabort = () => reject(failure ?? tx.error ?? new DOMException('Save aborted', 'AbortError'))
       lease.onsuccess = () => {
         try {
-          const slot: Slot = { current: current.result, backups: history.result, lease: lease.result }
+          const slot: Slot = { v5Backup: raw.result, current: current.result, backups: history.result, lease: lease.result }
           result = change(slot)
+          if (slot.v5Backup !== raw.result) legacy.put(slot.v5Backup, id)
           if (slot.current !== current.result && slot.current) saves.put(slot.current)
           if (slot.backups !== history.result) {
             for (const old of history.result)

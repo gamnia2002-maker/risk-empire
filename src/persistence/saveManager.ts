@@ -13,7 +13,21 @@ function snapshot({ schemaVersion, gameVersion, saveId, revision, ...state }: Sa
   return state
 }
 
+function upgradeCurrent(slot: Slot, id: string) {
+  const raw = slot.current
+  if (!raw || raw.schemaVersion === SCHEMA_VERSION) return
+  try {
+    const migrated = validateSave(raw)
+    check(migrated.saveId === id, 'Wrong save ID')
+    slot.v5Backup = raw
+    slot.current = migrated
+  } catch (cause) {
+    throw new Error('Save migration failed. Original save preserved.', { cause })
+  }
+}
+
 function latest(slot: Slot, id: string, recovering = false) {
+  upgradeCurrent(slot, id)
   const saves = [slot.current, ...slot.backups].flatMap(valid).filter(p => p.saveId === id)
     .sort((a,b) => b.revision - a.revision)
   check(recovering || saves.length || (!slot.current && !slot.backups.length), 'No valid save or backup')
@@ -115,9 +129,9 @@ export function createSaveManager(saveId: string, db: Database = openDatabase(),
     })
   }
 
-  async function save(state: GameState) {
+  async function write(state: GameState, legacy?: unknown) {
     const data = validateSave({ ...structuredClone(state), schemaVersion: SCHEMA_VERSION,
-      gameVersion: '1.1.0', saveId, revision: 0 })
+      gameVersion: '1.2A', saveId, revision: 0 })
     return serialize(async () => {
       await acquire()
       const result = await db.transact(saveId, slot => {
@@ -125,6 +139,7 @@ export function createSaveManager(saveId: string, db: Database = openDatabase(),
         const revision = expected + 1
         check(Number.isSafeInteger(revision), 'Revision overflow')
         slot.backups = latest(slot, saveId, true).slice(0,3)
+        if (legacy !== undefined) slot.v5Backup ??= legacy
         slot.current = { ...data, revision }
         return slot.current
       })
@@ -134,7 +149,7 @@ export function createSaveManager(saveId: string, db: Database = openDatabase(),
   }
 
   return {
-    save,
+    save: (state: GameState) => write(state),
     loadPayload: read,
     reconnect() {
       return serialize(async () => {
@@ -153,7 +168,9 @@ export function createSaveManager(saveId: string, db: Database = openDatabase(),
       return JSON.stringify(payload)
     },
     async importJson(json: string) {
-      return save(snapshot(validateSave(JSON.parse(json))))
+      const raw = JSON.parse(json)
+      const data = validateSave(raw)
+      return write(snapshot(data), raw.schemaVersion === SCHEMA_VERSION ? undefined : raw)
     },
     close() {
       return serialize(async () => {

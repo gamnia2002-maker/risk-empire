@@ -7,14 +7,8 @@ export { equipment } from '../data/equipment'
 export const departments = { CE: '業務部', RI: '再保部', Claim: '理賠部', Operation: '營運部' }
 export const departmentIds = Object.keys(departments) as Department[]
 export const attributes: Record<Attribute, string> = {
-  BD: '業務開發',
-  INS: '保險專業',
-  NEG: '談判技巧',
-  ANA: '風險分析',
-  REL: '客戶關係',
-  OPS: '作業管理',
-  TEAM: '團隊合作',
-  LEAD: '領導能力',
+  sales: '業務開發', expertise: '保險專業', globalMarket: '國際市場',
+  claims: '理賠能力', loyalty: '忠誠度', management: '營運管理能力',
 }
 export const lines = { property: '財產險', marine: '海上保險', liability: '責任險', engineering: '工程險' }
 export const tasks: Record<TaskType, string> = {
@@ -67,9 +61,7 @@ export const titles = {
   settings: '系統與存檔',
   equipment: '設備與擴建',
 }
-export const person = (e: { id: string; name: string }) =>
-  (({ S001: '林柏翰', S002: '吳彥廷', S003: '陳薇安', S004: '黃佳敏' }) as Record<string, string>)[e.id] ??
-  e.name
+export const person = (e: { id: string; name: string }) => e.name
 const local: Partial<Record<EventTemplateId, string>> = {
   E14: '人工智慧伺服器重大貨損',
   E19: '業務部反映再保進度落後',

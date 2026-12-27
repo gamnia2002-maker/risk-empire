@@ -16,7 +16,7 @@ export function getYearToDateReview(s: GameState): AnnualReviewSnapshot {
     if (hasPriorReview ? index < s.reviewLedgerStart : year > 1 && entry.day <= previousClose) continue
     const original = entry.kind === 'reversal' ? prior.get(entry.reversesKey)! : entry
     const amount = entry.kind === 'reversal' ? -entry.amount : entry.amount
-    if (original.kind === 'revenue') revenue += amount
+    if (original.kind === 'revenue' || original.kind === 'equipmentSale') revenue += amount
     else if (original.kind !== 'collection' && original.kind !== 'eventIncome') expenses += amount
   }
   const kpi = () => ({ headcount: 0, completedTasks: 0 })

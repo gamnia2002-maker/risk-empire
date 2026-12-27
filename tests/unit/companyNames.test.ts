@@ -42,6 +42,6 @@ test('generated names stay locked on reload, including a locale change', () => {
   const s = createInitialState(55)
   expect(s.clients).toEqual(createInitialState(55).clients)
   s.settings.locale = 'en'
-  const save = { ...s, schemaVersion: 5, saveId: 'another', revision: 1, gameVersion: '1.1.0' }
+  const save = { ...s, schemaVersion: 6, saveId: 'another', revision: 1, gameVersion: '1.1.0' }
   expect(validateSave(JSON.parse(JSON.stringify(save))).clients).toEqual(s.clients)
 })

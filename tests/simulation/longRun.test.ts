@@ -14,7 +14,7 @@ function auditor() {
   let cash = 3000000
   let checked = 0
   const contributions = new Map<string, number>()
-  return (s: GameState) => {
+  return (s: GameState, presentAtWork: Set<string>) => {
     for (let i = prior.size; i < s.ledger.length; i++) {
       const entry = s.ledger[i]!
       check(!prior.has(entry.transactionKey), 'Duplicate transaction')
@@ -39,6 +39,9 @@ function auditor() {
       achievements.add(id)
     }
     check(s.annualReviews.length === Math.floor(s.gameDay / 360), 'Missing or duplicate review')
+    check((s.company.status === 'bankrupt') === !s.employees.length, 'Incorrect bankruptcy')
+    check(s.company.cash <= 0 || [...s.employees, ...s.resignedEmployees].every(e => !e.owedArrears),
+      'Available cash left unpaid')
     check(s.company.cash === cash && Number.isSafeInteger(cash), 'Daily cash mismatch')
     const floor = s.office.floors[0]
     check(s.employees.length <= s.office.headcountCap &&
@@ -55,8 +58,7 @@ function auditor() {
       if ('closedDay' in t && t.closedDay !== s.gameDay) continue
       for (let i = contributions.get(t.id) ?? 0; i < t.contributions.length; i++) {
         const id = t.contributions[i]!.employeeId
-        check(s.employees.some(e => e.id === id && e.employmentStatus === 'active' &&
-          e.attendanceStatus === 'present'), 'Absent worker produced work')
+        check(presentAtWork.has(id), 'Absent worker produced work')
       }
       if ('closedDay' in t) {
         contributions.delete(t.id)
@@ -83,9 +85,12 @@ function play(strategy: Strategy, seed: number) {
   for (let day = 1; day <= 1080 && s.company.status !== 'bankrupt'; day++) {
     if (day % 30 === 1) manage(run,strategy)
     run.tick()
+    // An evening decision may grant paid leave starting after this shift.
+    const presentAtWork = new Set(s.employees.filter(e => e.employmentStatus === 'active' &&
+      e.attendanceStatus === 'present').map(e => e.id))
     decide(run,strategy)
     check(s.gameDay === day && !s.events.pending.length && !s.events.priorityQueue.length, 'Simulation stalled')
-    audit(s)
+    audit(s, presentAtWork)
     if (day === 360) yearOne = clients()
     if (day % 30 === 0) {
       decisions.push(s.events.history.length - previous)
@@ -139,6 +144,7 @@ test('300 runs reconcile cash daily with no invariant failures or duplicate comm
   writeFileSync('artifacts/simulation/summary.csv',[Object.keys(summary[0]!).join(','),
     ...summary.map(row => Object.values(row).join(','))].join('\n')+'\n')
 
+  const baseline = { conservative: [97,45.21], balanced: [89,61.83], aggressive: [46,74.36] } as const
   const survival = { conservative: [93,100], balanced: [78,95], aggressive: [30,80] } as const
   for (const row of summary) {
     const within = (metric: string, value: number | null, min: number, max: number) => {
@@ -146,6 +152,9 @@ test('300 runs reconcile cash daily with no invariant failures or duplicate comm
       expect(value, label).toBeGreaterThanOrEqual(min)
       expect(value, label).toBeLessThanOrEqual(max)
     }
+    const [survived, converted] = baseline[row.strategy]
+    within('relative survival', (100 - row.bankruptPct) / survived, 0.95, 1.05)
+    within('relative conversion', row.newPct / converted, 0.95, 1.05)
     const [min, max] = survival[row.strategy]
     within('survival', 100 - row.bankruptPct, min, max)
     within('conversion', row.newPct, row.strategy === 'conservative' ? 44 : 40, 75)

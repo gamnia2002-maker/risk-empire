@@ -27,7 +27,7 @@ test('schema, references, ledger and version failures leave the previous revisio
   const m = createSaveManager('a',memoryDatabase())
   const p = await m.save(run(31))
   const json = await m.exportJson()
-  for (const bad of [{ ...legacy,revision:-1 }, { ...p,schemaVersion:6 }, { ...p,rngState:-1 }, { ...p,tasks: [{}] },
+  for (const bad of [{ ...legacy,revision:-1 }, { ...p,schemaVersion:7 }, { ...p,rngState:-1 }, { ...p,tasks: [{}] },
     { ...p,employees:[...p.employees,p.employees[0]] }, { ...p,clients:[] }, { ...p,ledger:[] },
     { ...p,company:{...p.company,cash:10} }, { ...p,settings:null }]) {
     await expect(m.importJson(JSON.stringify(bad))).rejects.toThrow()
@@ -103,11 +103,11 @@ function legacyState(state: ReturnType<typeof createInitialState>) {
     employees:employees.map(({ rank, experience, isDepartmentHead, ...e }) => ({ ...e, floorId:1 })) }
 }
 
-test('第 0 版保留識別資訊並建立第 5 版起始狀態', async () => {
+test('第 0 版保留識別資訊並建立第 6 版起始狀態', async () => {
   const db = memoryDatabase()
   const m = createSaveManager('legacy',db)
   const initial = await m.importJson(JSON.stringify(legacy))
-  expect(initial.schemaVersion).toBe(5)
+  expect(initial.schemaVersion).toBe(6)
   expect(await m.load()).toEqual(createInitialState(1))
   await m.close()
 })
@@ -125,7 +125,7 @@ test('第 1 版補上專業與職涯欄位，保留進度和修訂號', async ()
   await db.transact('prior', slot => { Object.assign(slot, { current:v1 }) })
   const prior = createSaveManager('prior',db)
   expect(await prior.load()).toEqual(state)
-  expect(JSON.parse(await prior.exportJson())).toMatchObject({ schemaVersion:5, revision:7 })
+  expect(JSON.parse(await prior.exportJson())).toMatchObject({ schemaVersion:6, revision:7 })
   const imported = await prior.importJson(JSON.stringify(v1))
   expect(imported.revision).toBe(8)
   expect(await prior.load()).toEqual(state)
@@ -163,7 +163,7 @@ test('第 2 版已擴建存檔沿用原帳本、座位、專業及亂數狀態',
     ledger:old.ledger.map(e => e.kind === 'floorExpansion'
       ? { ...e, kind:'expansion', transactionKey:'purchase:legacy', sourceId:'legacy' } : e) }
   const migrated = validateSave(v2)
-  expect(migrated).toMatchObject({ schemaVersion:5, revision:9, rngState:v2.rngState,
+  expect(migrated).toMatchObject({ schemaVersion:6, revision:9, rngState:v2.rngState,
     ledger:v2.ledger, company:v2.company, events:v2.events, clients:v2.clients,
     office:{ unlockedFloors:[1,2], headcountCap:16 }, progression:{ level:1, expansionUnlocked:true } })
   expect(migrated.employees.at(-1)).toMatchObject({ floorId:2, seatId:'seat-9', rank:'assistant',
@@ -175,7 +175,7 @@ test('第 2 版已擴建存檔沿用原帳本、座位、專業及亂數狀態',
 test('v3 retains the operating history and gets standard v4 defaults', () => {
   const old = legacyV3(run(30))
   const migrated = validateSave({ ...old, schemaVersion:3, gameVersion:'0.5.0', saveId:'prior', revision:4 })
-  expect(migrated).toMatchObject({ ...old, schemaVersion:5, achievements:[], annualReviews:[],
+  expect(migrated).toMatchObject({ ...old, schemaVersion:6, achievements:[], annualReviews:[],
     zeroBacklogStreakDays:0, taskForceWins:0, reviewLedgerStart:0 })
   expect(migrated.company.difficulty).toBe('standard')
   expect(stepDay(migrated).gameDay).toBe(31)

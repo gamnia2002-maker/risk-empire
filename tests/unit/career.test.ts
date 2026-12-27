@@ -1,3 +1,4 @@
+import { getDepartmentLeaderSummary } from '../../src/engine/employees/leader'
 import { expect, test } from 'vitest'
 import { ranks, bonusPolicies, levels } from '../../src/data/career'
 import { decor } from '../../src/data/office'
@@ -67,7 +68,7 @@ test('同樓層家具只扣一次款，跨樓層可重複購買，無能力或�
   expect(both.employees).toEqual(built.employees)
   expect(both.equipment).toEqual([])
   expect(monthlyExpenses(both)).toBe(monthlyExpenses(built))
-  const save = { ...both, schemaVersion:5, gameVersion:'0.5.0', saveId:'test', revision:1 }
+  const save = { ...both, schemaVersion:6, gameVersion:'0.5.0', saveId:'test', revision:1 }
   expect(validateSave(save)).toEqual(save)
   both.office.decor.pop()
   expect(() => validateSave(save)).toThrow()
@@ -91,9 +92,10 @@ test('六階升遷逐級調薪並提升效率，主管須另行任命', () => {
   }
   expect(promote).toThrow()
   const t = enqueue(s, 'CE', 'proposal', 'C001', 2, 1, 20)
+  const initialEfficiency = getDepartmentLeaderSummary(s, 'CE').efficiencyE
   const before = assignWork(structuredClone(s), [structuredClone(t)], 1).assignments[0]!.wu
   s = appoint()
-  expect(assignWork(s, [t], 1).assignments[0]!.wu / before).toBeCloseTo(1.05)
+  expect(assignWork(s, [t], 1).assignments[0]!.wu / before).toBeCloseTo(getDepartmentLeaderSummary(s, 'CE').efficiencyE / initialEfficiency)
   s = applyCommand(s, { type:'hireEmployee', commandId:'hire', department:'CE', candidateId:s.candidates[0]!.id })
   const second = s.employees.at(-1)!
   second.rank = 'department_head'

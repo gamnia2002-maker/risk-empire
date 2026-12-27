@@ -1,3 +1,4 @@
+import { getDepartmentLeaderSummary } from '../../src/engine/employees/leader'
 import { expect, test } from 'vitest'
 import { applyCommand, createInitialState, stepDay } from '../../src/engine/simulation'
 import { grantPaidLeave, grantSpotRaiseOrBonus, assignBackupContact, reassignClientOwner } from '../../src/engine/commands'
@@ -29,7 +30,7 @@ function work(s: GameState) {
   refreshCoverage(s)
 }
 const reload = (s: GameState) => validateSave(JSON.parse(JSON.stringify({
-  ...s, schemaVersion: 5, saveId: 'test', revision: 1, gameVersion: '1.1.0',
+  ...s, schemaVersion: 6, saveId: 'test', revision: 1, gameVersion: '1.1.0',
 })))
 
 test('VIP backup scales capacity and quality and resumes across saves', () => {
@@ -37,7 +38,7 @@ test('VIP backup scales capacity and quality and resumes across saves', () => {
   work(s)
   expect(t.delegationK).toBe(0.95)
   expect(client.activeDelegateId).toBe(backup.id)
-  expect(t.completedWU).toBeCloseTo(dailyCapacity(backup,t) * 0.95, 2)
+  expect(t.completedWU).toBeCloseTo(dailyCapacity(backup,t) * 0.95 * getDepartmentLeaderSummary(s, backup.department).efficiencyE, 2)
   expect(t.contributions[0]!.quality).toBeCloseTo(quality(backup,t,[]) - 1.25)
   const saved = reload(s)
   work(saved)

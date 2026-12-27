@@ -1,7 +1,7 @@
 import { balance } from '../../data/balance'
 import type { Attribute, Employee } from '../types'
 
-export const attributes = ['BD', 'INS', 'NEG', 'ANA', 'REL', 'OPS', 'TEAM', 'LEAD'] as const
+export const attributes = ['sales', 'expertise', 'globalMarket', 'claims', 'loyalty', 'management'] as const
 export const clamp = (n: number, min = 0, max = 100) => Math.min(max, Math.max(min, n))
 export const roundWU = (n: number) => Math.round(n * 100) / 100
 
@@ -16,7 +16,7 @@ export function gainExperience(e: Employee, work: number, bonus = 0) {
     const eligible = attributes.filter(a => a in balance.weights[e.department] && e.attributes[a] < 100)
     const next = eligible.sort((a, b) => e.attributes[a] - e.attributes[b])[0]
     if (!next) break
-    e.attributes[next]++
+    e.attributes[next] = clamp(e.attributes[next] + 1)
     e.growthThisMonth++
     e.exp -= expPerPoint
   }

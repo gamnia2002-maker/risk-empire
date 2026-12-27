@@ -1,16 +1,14 @@
 import type { Candidate, Department } from '../engine/types'
 
 export const employees = [
-  { id: 'S001', specialty: 'semiconductor', specialtyProficiency: 1.1, name: '林柏翰', department: 'CE', salary: 70_000, trait: 'T02',
-    attributes: { BD: 75, INS: 65, NEG: 65, ANA: 50, REL: 75, OPS: 45, TEAM: 60, LEAD: 45 } },
-  { id: 'S002', specialty: 'pd_bi', specialtyProficiency: 1.1, name: '吳彥廷', department: 'RI', salary: 75_000, trait: 'T04',
-    attributes: { BD: 40, INS: 72, NEG: 78, ANA: 70, REL: 60, OPS: 55, TEAM: 58, LEAD: 45 } },
-  { id: 'S003', specialty: 'major_complex', specialtyProficiency: 1.1, name: '陳薇安', department: 'Claim', salary: 75_000, trait: 'T06',
-    attributes: { BD: 35, INS: 78, NEG: 68, ANA: 80, REL: 70, OPS: 55, TEAM: 68, LEAD: 50 } },
-  { id: 'S004', specialty: 'policy_audit', specialtyProficiency: 1.1, name: '黃佳敏', department: 'Operation', salary: 50_000, trait: 'T07',
-    attributes: { BD: 30, INS: 60, NEG: 40, ANA: 65, REL: 45, OPS: 82, TEAM: 72, LEAD: 45 } },
+  { id: 'S001', specialty: 'semiconductor', specialtyProficiency: 1.1, name: 'Annie Chen', department: 'CE', salary: 70_000, trait: 'T02', traits: ['T02'],
+    attributes: { sales: 75, expertise: 59, globalMarket: 67, claims: 57, loyalty: 67, management: 47 } },
+  { id: 'S002', specialty: 'pd_bi', specialtyProficiency: 1.1, name: 'Ethan Lin', department: 'RI', salary: 75_000, trait: 'T04', traits: ['T04'],
+    attributes: { sales: 47, expertise: 71, globalMarket: 73, claims: 73, loyalty: 59, management: 52 } },
+  { id: 'S003', specialty: 'major_complex', specialtyProficiency: 1.1, name: 'Michelle Wang', department: 'Claim', salary: 75_000, trait: 'T06', traits: ['T06'],
+    attributes: { sales: 47, expertise: 79, globalMarket: 71, claims: 77, loyalty: 69, management: 55 } },
+  { id: 'S004', specialty: 'policy_audit', specialtyProficiency: 1.1, name: 'Olivia Huang', department: 'Operation', salary: 50_000, trait: 'T07', traits: ['T07'],
+    attributes: { sales: 35, expertise: 62, globalMarket: 46, claims: 58, loyalty: 60, management: 82 } },
 ] as const satisfies readonly (Candidate & { department: Department })[]
 
-export const surnames = [...'林陳王李張黃吳蔡楊許鄭謝洪郭曾邱']
-export const givenNames = ['雅婷','承翰','品妤','子涵','志遠','家豪','柏宇','佳穎','思齊','明哲','育瑄','昱安','佩珊','怡君','韋廷','冠霖']
-export const candidatePool = { minAbility: 35, maxAbility: 90, salaryPerPoint: 1000 } as const
+export const candidatePool = { minAbility: 35, maxAbility: 90, salaryPerPoint: 1110 } as const
