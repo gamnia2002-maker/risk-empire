@@ -22,6 +22,9 @@ export function cashDelta(entry: LedgerEntry, prior: ReadonlyMap<string, LedgerE
         key === 'reversal:' + entry.reversesKey, 'Invalid reversal')
       return -cashDelta(original, prior)
     }
+    case 'spotBonus':
+      check(key === 'spot-bonus:' + entry.sourceId + ':d' + day, 'Invalid spot bonus')
+      return -amount
     case 'annualBonus': case 'floorExpansion': case 'decor':
       check(kind === 'annualBonus' ? key === 'annual_bonus_y' + gameYear(day) : key === entry.sourceId, '交易鍵無效')
       return -amount

@@ -6,6 +6,7 @@ import { clamp, gainExperience, roundWU, skill } from './attributes'
 
 const { staff: f, equipment: eq, quality: q } = balance
 export function dailyCapacity(e: Employee, task?: Task, equipment: Equipment[] = []) {
+  if (e.employmentStatus !== 'active' || e.attendanceStatus !== 'present') return 0
   const isDocument = task?.department === 'Operation'
   const shared = isDocument || task?.department === 'Claim' ? modifier(e.trait, 'documentAndClaimWU', 1) : 1
   const multiplier = modifier(e.trait, 'allWU', task ? modifier(e.trait, task.type + 'WU',

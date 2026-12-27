@@ -112,7 +112,7 @@ export function createSaveManager(saveId: string, db: Database = openDatabase(),
 
   async function save(state: GameState) {
     const data = validateSave({ ...structuredClone(state), schemaVersion: SCHEMA_VERSION,
-      gameVersion: '1.0.0', saveId, revision: 0 })
+      gameVersion: '1.1.0', saveId, revision: 0 })
     return serialize(async () => {
       await acquire()
       const result = await db.transact(saveId, slot => {

@@ -17,18 +17,12 @@ import {
   departments,
   departmentIds,
   person,
-  industryNames,
   lines,
   money,
 } from '../i18n'
 
 export const clientName = (c: Client) =>
-  c.name === c.id
-    ? tr(industryNames[c.industry]) + ' ' + c.id.slice(1)
-    : c.name.replace(
-        industryNames[c.industry],
-        copy(industryNames[c.industry], tr(industryNames[c.industry]) + ' '),
-      )
+  copy(c.companyNameZh, c.companyNameEn)
 function Strategy({ client: c, game }: { client: Client; game: GameState }) {
   const [team, setTeam] = useState(c.taskForce)
   const changed = team.length !== c.taskForce.length || team.some((id) => !c.taskForce.includes(id))

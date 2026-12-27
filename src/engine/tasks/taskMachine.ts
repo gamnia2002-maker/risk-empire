@@ -15,6 +15,10 @@ export function transition(task: Task, next: Transition) {
     Reflect.deleteProperty(task, 'reviewDay')
   }
   if (next.status !== 'inProgress') task.assignedEmployeeIds = []
+  if (next.status === 'cancelled' || next.status === 'waiting') {
+    delete task.delegateId
+    delete task.delegationK
+  }
   Object.assign(task, next)
 }
 

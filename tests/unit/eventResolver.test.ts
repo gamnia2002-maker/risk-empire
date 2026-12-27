@@ -14,6 +14,8 @@ function scenario(id: EventTemplateId) {
   const p = s.policies[0]!
   const e = s.employees[0]!
   const day = s.gameDay = 5
+  if (id === 'firefighter_burnout_complaint') e.delegationPressure = 80
+  if (id === 'resigned_client_reassignment') { c.primaryOwnerId = null; c.handoverStatus = 'needsOwner' }
   if (id === 'E37') { e.rank = 'senior_specialist'; e.experience = 260 }
   if (id === 'E38') e.morale = 40
   if (id === 'E39') { e.rank = 'department_head'; e.experience = 1050; e.isDepartmentHead = true }
@@ -65,9 +67,9 @@ function scenario(id: EventTemplateId) {
 }
 
 const ids = Object.keys(events) as EventTemplateId[]
-test('catalog contains exactly 42 events and 91 options', () => {
-  expect(ids).toHaveLength(42)
-  expect(ids.flatMap(id => Object.keys(events[id].options))).toHaveLength(91)
+test('catalog contains exactly 44 events and 96 options', () => {
+  expect(ids).toHaveLength(44)
+  expect(ids.flatMap(id => Object.keys(events[id].options))).toHaveLength(96)
 })
 for (const id of ids) for (const optionId of Object.keys(events[id].options) as EventOptionId[]) {
   test(id + ' ' + optionId + ' resolves once, replays and saves', () => {
@@ -95,7 +97,7 @@ for (const id of ids) for (const optionId of Object.keys(events[id].options) as 
       expect(result.policies).toEqual(s.policies)
     }
     assertInvariants(result)
-    validateSave({ ...result, schemaVersion: 4, gameVersion: '0.5.0', saveId: 'events', revision: 1 })
+    validateSave({ ...result, schemaVersion: 5, gameVersion: '0.5.0', saveId: 'events', revision: 1 })
   })
 }
 

@@ -13,6 +13,7 @@ function auditor() {
   const commissions = new Set<string>()
   let cash = 3000000
   let checked = 0
+  const contributions = new Map<string, number>()
   return (s: GameState) => {
     for (let i = prior.size; i < s.ledger.length; i++) {
       const entry = s.ledger[i]!
@@ -50,7 +51,20 @@ function auditor() {
     for (const p of s.policies) if (p.status === 'active')
       check(s.clients.find(c => c.id === p.clientId)?.activePolicyIds[0] === p.id, 'Policy mismatch')
     for (const e of s.employees) check(e.morale >= 0 && e.morale <= 100 && e.fatigue >= 0 && e.fatigue <= 100, 'Invalid staff')
-    for (const t of s.tasks) if (!('closedDay' in t)) {
+    for (const t of s.tasks) {
+      if ('closedDay' in t && t.closedDay !== s.gameDay) continue
+      for (let i = contributions.get(t.id) ?? 0; i < t.contributions.length; i++) {
+        const id = t.contributions[i]!.employeeId
+        check(s.employees.some(e => e.id === id && e.employmentStatus === 'active' &&
+          e.attendanceStatus === 'present'), 'Absent worker produced work')
+      }
+      if ('closedDay' in t) {
+        contributions.delete(t.id)
+        continue
+      }
+      contributions.set(t.id, t.contributions.length)
+      check(t.assignedEmployeeIds.every(id => s.employees.some(e => e.id === id &&
+        e.employmentStatus === 'active' && e.attendanceStatus === 'present')), 'Absent worker assigned')
       check(t.completedWU >= 0 && t.completedWU < t.requiredWU && Number.isFinite(t.requiredWU), 'Invalid task')
       check(t.status !== 'waiting' || t.reviewDay > s.gameDay, 'Stuck waiting')
     }
@@ -125,7 +139,7 @@ test('300 runs reconcile cash daily with no invariant failures or duplicate comm
   writeFileSync('artifacts/simulation/summary.csv',[Object.keys(summary[0]!).join(','),
     ...summary.map(row => Object.values(row).join(','))].join('\n')+'\n')
 
-  const survival = { conservative: [80,100], balanced: [75,95], aggressive: [30,80] } as const
+  const survival = { conservative: [93,100], balanced: [78,95], aggressive: [30,80] } as const
   for (const row of summary) {
     const within = (metric: string, value: number | null, min: number, max: number) => {
       const label = row.strategy + ' ' + metric
@@ -135,7 +149,7 @@ test('300 runs reconcile cash daily with no invariant failures or duplicate comm
     const [min, max] = survival[row.strategy]
     within('survival', 100 - row.bankruptPct, min, max)
     within('conversion', row.newPct, row.strategy === 'conservative' ? 44 : 40, 75)
-    within('renewal', row.renewalPct, 70, 90)
+    within('renewal', row.renewalPct, row.strategy === 'balanced' ? 78 : 70, 90)
     within('oldest open task', row.oldest, 0, 90)
     if (row.strategy === 'balanced') {
       within('month-12 clients', row.clients12, 15, 30)

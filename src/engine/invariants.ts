@@ -1,3 +1,5 @@
+import { capable, present } from './tasks/delegation'
+import { normalizeName } from './clients/nameGenerator'
 import { floors, decor, type Floor } from '../data/office'
 import { bonusPolicies, ranks, type BonusPolicy } from '../data/career'
 import { floorSeats } from './progression/floors'
@@ -62,7 +64,10 @@ export function replayLedger(s: GameState) {
       balances.set(r.id, amount)
       last.set(r.id, entry)
     } else if ('sourceId' in e) {
-      if (e.kind === 'annualBonus') {
+      if (e.kind === 'spotBonus') {
+        const employee = s.employees.find(x => x.id === e.sourceId) ?? s.resignedEmployees.find(x => x.id === e.sourceId)
+        check(employee && employee.hiredDay <= e.day && (employee.resignedDay ?? e.day) >= e.day, 'Invalid spot bonus')
+      } else if (e.kind === 'annualBonus') {
         const policy = e.sourceId as BonusPolicy
         check(monthlySalaries.has(e.day) && e.day > 0 && e.day % balance.time.daysPerYear === 0 && Object.hasOwn(bonusPolicies, policy) &&
           e.amount === Math.max(1, rate(monthlySalaries.get(e.day) ?? 0, bonusPolicies[policy].bps)), '年終獎金金額錯誤')
@@ -123,6 +128,41 @@ export function replayLedger(s: GameState) {
 
 export function assertInvariants(s: GameState) {
   finite(s)
+  const staff = new Map(s.employees.map(e => [e.id, e]))
+  for (const e of s.employees) {
+    check(e.employmentStatus === 'active' && e.resignedDay === null, 'Inactive employee on roster')
+    check(present(e) ? e.absenceStartDay === null && e.absenceEndDay === null :
+      e.absenceStartDay !== null && e.absenceStartDay <= s.gameDay && e.absenceEndDay !== null &&
+      e.absenceEndDay > s.gameDay, 'Invalid attendance')
+  }
+  for (const e of s.resignedEmployees) check(e.employmentStatus === 'resigned' && e.resignedDay !== null &&
+    e.resignedDay <= s.gameDay && !staff.has(e.id) && !e.seatId && !e.floorId, 'Invalid departure')
+  for (const t of s.tasks) {
+    for (const id of t.assignedEmployeeIds) {
+      const e = staff.get(id)
+      check(e && present(e) && capable(e, t) && (e.department === t.department || t.delegateId === id),
+        'Unavailable or unqualified assignee')
+    }
+    check(!!t.delegateId === !!t.delegationK && !!t.delegationEffectsApplied ===
+      (t.status === 'completed' && !!t.delegateId), 'Invalid delegation')
+  }
+  const names = new Set<string>()
+  for (const c of s.clients) {
+    check(c.name === c.companyNameZh && c.companyNameZh.startsWith(c.shortNameZh) &&
+      c.companyNameEn.startsWith(c.shortNameEn), 'Invalid company name')
+    for (const key of new Set([c.companyNameZh, c.companyNameEn, c.shortNameZh, c.shortNameEn].map(normalizeName))) {
+      check(!names.has(key), 'Duplicate company name')
+      names.add(key)
+    }
+    check((!c.primaryOwnerId || staff.has(c.primaryOwnerId)) && (!c.backupOwnerId ||
+      staff.has(c.backupOwnerId) && c.backupOwnerId !== c.primaryOwnerId) &&
+      (!c.activeDelegateId || s.employees.some(e => e.id === c.activeDelegateId && present(e))), 'Invalid owner')
+  }
+  check(s.recentOfficeActivities.length <= 80 && s.recentOfficeActivities.every(a => a.day <= s.gameDay), 'Invalid activity')
+  check(new Set(s.pendingServiceRequests.map(r => r.clientId)).size === s.pendingServiceRequests.length &&
+    s.pendingServiceRequests.every(r => r.createdDay <= s.gameDay && s.clients.some(c => c.id === r.clientId &&
+      c.status !== 'lost') && s.tasks.some(t => t.id === r.taskId && t.clientId === r.clientId && !('closedDay' in t))),
+    'Invalid pending service request')
   check(s.company.name.trim(), 'Empty company name')
   check(['standard', 'challenge'].includes(s.company.difficulty), 'Invalid difficulty')
   check(new Set(s.achievements.map(a => a.id)).size === s.achievements.length, 'Duplicate achievement')

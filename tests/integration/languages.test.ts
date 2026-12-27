@@ -29,7 +29,7 @@ test('English office, staff, clients, finance, guide and all event decisions', (
     clean(renderToStaticMarkup(createElement(Workload, { game, dept: employee.department, detail: true })))
   }
   for (let step = 0; step < 4; step++) clean(renderToStaticMarkup(createElement(Guide, { step })))
-  expect(Object.keys(events)).toHaveLength(42)
+  expect(Object.keys(events)).toHaveLength(44)
   for (const templateId of Object.keys(events) as EventTemplateId[]) {
     const event: PendingEvent = {
       templateId,

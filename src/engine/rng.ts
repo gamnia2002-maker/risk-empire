@@ -15,3 +15,10 @@ export function createRng(seed: number) {
     },
   }
 }
+
+// FNV-1a for independent, reproducible streams.
+export function derivedSeed(key: string) {
+  let hash = 2166136261
+  for (const ch of key) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619)
+  return hash >>> 0
+}

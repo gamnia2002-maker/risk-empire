@@ -67,7 +67,7 @@ test('同樓層家具只扣一次款，跨樓層可重複購買，無能力或�
   expect(both.employees).toEqual(built.employees)
   expect(both.equipment).toEqual([])
   expect(monthlyExpenses(both)).toBe(monthlyExpenses(built))
-  const save = { ...both, schemaVersion:4, gameVersion:'0.5.0', saveId:'test', revision:1 }
+  const save = { ...both, schemaVersion:5, gameVersion:'0.5.0', saveId:'test', revision:1 }
   expect(validateSave(save)).toEqual(save)
   both.office.decor.pop()
   expect(() => validateSave(save)).toThrow()

@@ -54,7 +54,7 @@ export function synergy(s: GameState, clientId: string, context: 'sales' | 'clai
   const lines = (policy?.lines ?? industries[c.industry].lines).map(line => lineFocus[line])
   const major = context === 'claim'
   return s.employees.reduce((sum, e) => {
-    if (!c.taskForce.includes(e.id)) return sum
+    if (e.attendanceStatus !== 'present' || !c.taskForce.includes(e.id)) return sum
     const match = e.department === 'CE' ? e.specialty === industryFocus[c.industry] :
       e.department === 'Operation' ? (e.specialty === (major ? 'admin_support' : 'policy_audit') ||
         context === 'placement' && e.specialty === 'accounting') :
