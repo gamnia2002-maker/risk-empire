@@ -1,3 +1,6 @@
+import { englishName } from './employees/names'
+import { validTraits } from './employees/traits'
+import { crisisStage, salvageValue } from './economy/survival'
 import { capable, present } from './tasks/delegation'
 import { normalizeName } from './clients/nameGenerator'
 import { floors, decor, type Floor } from '../data/office'
@@ -24,6 +27,8 @@ function finite(x: unknown) {
 }
 
 export function replayLedger(s: GameState) {
+  const staffById = new Map([...s.employees, ...s.resignedEmployees].map(e => [e.id, e]))
+  const sold = new Set(s.ledger.flatMap(e => e.kind === 'equipmentSale' ? [e.sourceId] : []))
   const monthlySalaries = new Map<number, number>()
   const prior = new Map<string, LedgerEntry>()
   const records = new Map(s.receivables.map(r => [r.id, r]))
@@ -90,8 +95,21 @@ export function replayLedger(s: GameState) {
         check(s.processedCommandIds.includes(e.sourceId), 'Unknown purchase')
         if (e.kind === 'equipment') {
           const item = s.equipment.find(i => i.id === e.sourceId)
-          check(item && item.purchasedDay === e.day && e.amount === balance.equipment[item.type].cost, 'Invalid equipment cost')
+          check(item ? item.purchasedDay === e.day && e.amount === balance.equipment[item.type].cost :
+            sold.has(e.sourceId) && Object.values(balance.equipment).some(spec => spec.cost === e.amount), 'Invalid equipment cost')
         }
+      } else if (e.kind === 'severance' || e.kind === 'arrearsRepayment') {
+        const employee = staffById.get(e.sourceId)
+        check(employee && employee.hiredDay <= e.day, 'Unknown payment recipient')
+        if (e.kind === 'severance') {
+          const years = (e.day - employee.hiredDay) / balance.time.daysPerYear
+          check(employee.resignedDay === e.day && e.amount === Math.round(employee.salary *
+            Math.max(0.5, Math.min(6, 0.5 * years))), 'Invalid severance')
+        }
+      } else if (e.kind === 'equipmentSale') {
+        const purchase = prior.get('purchase:' + e.sourceId)
+        check(purchase?.kind === 'equipment' && !s.equipment.some(i => i.id === e.sourceId) &&
+          e.amount === salvageValue(purchase.amount, Math.floor((day - purchase.day) / balance.time.daysPerMonth)), 'Invalid sale')
       } else if (e.kind === 'payroll' && !reversed) {
         const employee = s.employees.find(x => x.id === e.sourceId)
         // Departed staff are absent from the roster, but retain their original payroll IDs.
@@ -102,11 +120,13 @@ export function replayLedger(s: GameState) {
         check(e.sourceId === s.office.id, 'Unknown office')
         if (e.kind === 'rent') check(e.amount === rent, 'Invalid rent')
         if (e.kind === 'overhead') check(e.amount === balance.finance.overhead, 'Invalid overhead')
-        if (e.kind === 'personnelCost') check(e.amount === rate(monthlySalaries.get(e.day) ?? 0,
+        if (e.kind === 'personnelCost') check(e.amount === rate(e.grossPayroll ?? monthlySalaries.get(e.day) ?? 0,
           balance.finance.personnelCostBps), 'Invalid personnel cost')
       } else if (e.kind === 'maintenance') {
         const item = s.equipment.find(i => i.id === e.sourceId)
-        check(item && e.amount === balance.equipment[item.type].maintenance, 'Invalid maintenance')
+        const cost = prior.get('purchase:' + e.sourceId)?.amount
+        const spec = item ? balance.equipment[item.type] : Object.values(balance.equipment).find(x => x.cost === cost)
+        check(spec && !prior.has('equipmentSale:' + e.sourceId) && e.amount === spec.maintenance, 'Invalid maintenance')
       }
     }
     prior.set(key, entry)
@@ -128,6 +148,26 @@ export function replayLedger(s: GameState) {
 
 export function assertInvariants(s: GameState) {
   finite(s)
+  const c = s.company
+  const stage = crisisStage(s)
+  check(c.crisisStage === stage && c.status === (!s.employees.length ? 'bankrupt' :
+    stage === 'normal' ? 'operating' : 'crisis'), 'Invalid crisis status')
+  check(c.cash < 0 ? c.crisisSinceDay !== null && c.crisisSinceDay <= s.gameDay &&
+    c.negativeCashDays === s.gameDay - c.crisisSinceDay + 1 :
+    c.crisisSinceDay === null && c.negativeCashDays === 0, 'Invalid cash duration')
+  check(englishName(c.ceoName) && (c.lastSalaryCutDay === null || c.lastSalaryCutDay <= s.gameDay), 'Invalid CEO settings')
+  const people = [...s.employees, ...s.resignedEmployees, ...s.candidates]
+  check(new Set(people.map(e => e.name)).size === people.length, 'Duplicate employee name')
+  for (const e of people) {
+    check(validTraits(e.traits) && e.trait === (e.traits[0] ?? null), 'Invalid traits')
+    check(englishName(e.name), 'Invalid employee name')
+  }
+  for (const e of [...s.employees, ...s.resignedEmployees]) {
+    check(Number.isSafeInteger(e.baseSalary) && e.baseSalary > 0 && Number.isSafeInteger(e.owedArrears) &&
+      e.owedArrears >= 0 && (e.owedArrears ? c.everHadArrears && e.enduredArrears &&
+        e.arrearsSinceDay !== null && e.arrearsSinceDay <= s.gameDay && e.arrearsDays > 0 :
+        e.arrearsSinceDay === null && !e.arrearsDays), 'Invalid salary arrears')
+  }
   const staff = new Map(s.employees.map(e => [e.id, e]))
   for (const e of s.employees) {
     check(e.employmentStatus === 'active' && e.resignedDay === null, 'Inactive employee on roster')
@@ -189,11 +229,11 @@ export function assertInvariants(s: GameState) {
     new Set(s.employees.map(e => e.seatId)).size === s.employees.length, '座位配置錯誤')
   for (const c of s.clients) check(validTeam(s, c.taskForce), 'Invalid task force')
   for (const e of s.employees) check(supports(e.department, e.specialty), 'Invalid specialty')
-  for (const e of [...s.employees, ...s.candidates])
+  for (const e of people)
     check(e.specialtyProficiency >= 0.8 && e.specialtyProficiency <= 1.3, 'Invalid proficiency')
-  for (const e of [...s.employees, ...s.candidates]) for (const a of attributes) {
+  for (const e of people) for (const a of attributes) {
     const n = e.attributes[a]
-    check(Number.isInteger(n) && n >= 1 && n <= 100, 'Invalid attribute')
+    check(Number.isInteger(a === 'loyalty' ? n * 2 : n) && n >= 1 && n <= 100, 'Invalid attribute')
   }
   for (const p of s.policies) rate(p.premium, p.commissionBps)
   for (const p of s.placements) rate(p.cededPremium, p.brokerageBps)

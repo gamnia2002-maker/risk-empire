@@ -5,12 +5,12 @@ import { balance as b } from '../../data/balance'
 import type { Client, Department, Employee, EventTemplateId, GameState, PendingEvent, Task } from '../types'
 import { clamp, skill } from '../employees/attributes'
 import { dailyCapacity } from '../employees/productivity'
-import { teamEffects } from '../employees/traits'
+import { hasTrait, teamEffects } from '../employees/traits'
 
 const rules = b.events
 const ids = Object.keys(events) as EventTemplateId[]
 type Target = { task?: Task; client?: Client; employee?: Employee }
-const eligibleRaise = (e: Employee) => e.trait === 'T10' || skill(e) >= rules.highSkill && e.morale < b.staff.lowMorale
+const eligibleRaise = (e: Employee) => hasTrait(e, 'T10') || skill(e) >= rules.highSkill && e.morale < b.staff.lowMorale
 
 function matches(s: GameState, id: EventTemplateId, { task: t, client: c, employee: e }: Target) {
   const open = t && !('closedDay' in t)

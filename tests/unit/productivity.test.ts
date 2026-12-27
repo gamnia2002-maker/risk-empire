@@ -1,3 +1,4 @@
+import { balance } from '../../src/data/balance'
 import { expect, test } from 'vitest'
 import { createInitialState } from '../../src/engine/simulation'
 import { attributes, gainExperience, skill } from '../../src/engine/employees/attributes'
@@ -9,7 +10,7 @@ test('weighted ability and normal load use the GDD multipliers', () => {
   e.fatigue = 0
   e.morale = 50
   expect(skill(e)).toBeCloseTo(50)
-  expect(dailyCapacity(e)).toBe(10)
+  expect(dailyCapacity(e)).toBe(balance.staff.baseWU)
   updateEmployee(e,1,1,10)
   expect([e.fatigue,e.morale,e.exp]).toEqual([1,50.15,2])
 })

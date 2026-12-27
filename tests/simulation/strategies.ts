@@ -40,7 +40,7 @@ export function manage(run: Session, strategy: Strategy) {
     if (c.status === 'active' && !c.renewalStrategy)
       run.send({ type:'setRenewalStrategy', commandId:'renew-' + clientId, clientId,
         strategy: aggressive ? 'restructure_market' : strategy === 'balanced' ? 'risk_engineering' : 'defend_price' })
-    if (c.status !== 'lost' && !c.taskForce.length && (c.industry === 'semiconductor' || c.size === 'large'))
+    if (roster.length >= 2 && c.status !== 'lost' && !c.taskForce.length && (c.industry === 'semiconductor' || c.size === 'large'))
       run.send({ type:'assignTaskForce', commandId:'team-' + clientId, clientId, employeeIds:roster })
   }
   const reserve = aggressive ? 1 : strategy === 'balanced' ? 2 : 3

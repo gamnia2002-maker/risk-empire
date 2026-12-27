@@ -7,14 +7,8 @@ export { equipment } from '../data/equipment'
 export const departments = { CE: '業務部', RI: '再保部', Claim: '理賠部', Operation: '營運部' }
 export const departmentIds = Object.keys(departments) as Department[]
 export const attributes: Record<Attribute, string> = {
-  BD: '業務開發',
-  INS: '保險專業',
-  NEG: '談判技巧',
-  ANA: '風險分析',
-  REL: '客戶關係',
-  OPS: '作業管理',
-  TEAM: '團隊合作',
-  LEAD: '領導能力',
+  sales: '業務能力', expertise: '專業能力', globalMarket: '國際市場能力',
+  claims: '理賠能力', loyalty: '忠誠度', management: '營運管理能力',
 }
 export const lines = { property: '財產險', marine: '海上保險', liability: '責任險', engineering: '工程險' }
 export const tasks: Record<TaskType, string> = {
@@ -67,9 +61,7 @@ export const titles = {
   settings: '系統與存檔',
   equipment: '設備與擴建',
 }
-export const person = (e: { id: string; name: string }) =>
-  (({ S001: '林柏翰', S002: '吳彥廷', S003: '陳薇安', S004: '黃佳敏' }) as Record<string, string>)[e.id] ??
-  e.name
+export const person = (e: { id: string; name: string }) => e.name
 const local: Partial<Record<EventTemplateId, string>> = {
   E14: '人工智慧伺服器重大貨損',
   E19: '業務部反映再保進度落後',
@@ -186,3 +178,47 @@ export const officeActivityCopy = {
   raise: '已調高薪資。',
   bonus: '已發放即時獎金。',
 } satisfies Record<import('../engine/types').ActivityType, string>
+
+export const traitDescriptions = {
+  T01: '開發更快，新契約成交率提高，續保率略降。',
+  T02: '續保更快、成功率更高，開發較慢。',
+  T03: '市場詢價更快，更容易取得承保額度，薪資較高。',
+  T04: '洽談更快，更容易取得承保額度。',
+  T05: '文件與理賠品質提高，處理速度略降。',
+  T06: '重大理賠處理更快，理賠品質提高，一般理賠略慢。',
+  T07: '營運作業更快，文件品質提高。',
+  T08: '減少團隊摩擦，每月士氣增加 2 點。',
+  T09: '文件與理賠品質提高 15 點，處理速度降低 15%。',
+  T10: '開發更快，新契約成交率提高，薪資較高。',
+  T11: '工作效率提高 20%，疲勞增加 35%。',
+  T12: '隊友經驗值增加 20%，自身效率降低 10%。',
+  T13: '擔任主管時，領導分數增加 8 點。',
+  T14: '跨部門協作效率提高 10%。',
+  T15: '危機期間的士氣損失減少 25%。',
+  T16: '可多忍受 7 天欠薪，減薪造成的士氣損失減半。',
+  T17: '事件造成的士氣損失減少 25%。',
+  T18: '代理工作效率提高 10%。',
+  T19: '工作造成的疲勞減少 15%。',
+  T20: '咖啡吧帶來額外的心情加成。',
+  T21: '每月士氣增加 1 點。',
+  T22: '經驗值增加 15%，心情低落時損失更大。',
+  T23: '獨立工作效率提高 8%，較容易與同事摩擦。',
+  T24: '獎金帶來的士氣增幅提高 30%，欠薪耐心減少 7 天。',
+} as const
+
+export const crisisLabels = {
+  normal: '營運正常',
+  warning: '現金預警',
+  bonus_freeze: '停發獎金',
+  arrears: '欠薪危機',
+  exodus: '離職潮',
+} as const
+
+export const equipmentBonuses = {
+  ergonomic: '工作疲勞減少 5%',
+  dualMonitor: '文件效率提高 8%',
+  coffeeBar: '體力恢復加快 10%',
+  itSystem: '營運效率提高 15%',
+  meetingRoom: '業務與再保協作效率提高 8%',
+  claimRoom: '重大理賠效率提高 15%，品質增加 5 點',
+} as const

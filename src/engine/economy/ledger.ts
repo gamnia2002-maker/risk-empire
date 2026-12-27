@@ -22,6 +22,12 @@ export function cashDelta(entry: LedgerEntry, prior: ReadonlyMap<string, LedgerE
         key === 'reversal:' + entry.reversesKey, 'Invalid reversal')
       return -cashDelta(original, prior)
     }
+    case 'arrearsRepayment':
+      check(key.startsWith('arrears:' + entry.sourceId + ':'), 'Invalid repayment')
+      return -amount
+    case 'severance': case 'equipmentSale':
+      check(key === kind + ':' + entry.sourceId, 'Invalid survival transaction')
+      return kind === 'equipmentSale' ? amount : -amount
     case 'spotBonus':
       check(key === 'spot-bonus:' + entry.sourceId + ':d' + day, 'Invalid spot bonus')
       return -amount
@@ -76,7 +82,7 @@ export function profitSince(s: GameState, afterDay: number) {
     let effect: number
     switch (e.kind) {
       case 'collection': effect = 0; break
-      case 'revenue': case 'eventIncome': effect = e.amount; break
+      case 'revenue': case 'equipmentSale': case 'eventIncome': effect = e.amount; break
       case 'reversal': effect = -effects.get(e.reversesKey)!; break
       default: effect = -e.amount
     }

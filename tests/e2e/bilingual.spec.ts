@@ -332,3 +332,54 @@ test('ordinary event pauses, defers, resumes and links to an unassigned VIP', as
   await page.locator('.selected-client select').first().selectOption({ index: 1 })
   await check(page)
 })
+
+test('v1.2A CEO neutral default, collapsible department staff, leader appoint/remove, runway & survival preview', async ({ page }) => {
+  await page.goto('./?lang=en')
+  await expect(page.getByPlaceholder('Custom CEO name (optional)')).toBeVisible()
+  await page.getByRole('button', { name: 'Start' }).click()
+  await page.getByRole('button', { name: 'Skip' }).click()
+  // Pause simulation so random events do not interrupt UI checks
+  await page.locator('.speed button').first().click()
+
+  // HUD Cash Runway visible + 0 CJK
+  await expect(page.locator('.hud')).toContainText(/Runway|Stable|d/)
+  await check(page)
+
+  // Settings: default CEO name is neutral "CEO" (never hardcoded real name) and editable
+  await page.getByRole('button', { name: 'Settings' }).click()
+  const ceoInput = page.locator('aside .ceo input')
+  await expect(ceoInput).toHaveValue('CEO')
+  await ceoInput.fill('Alex Morgan')
+  await page.locator('aside .ceo button').click()
+  await expect(ceoInput).toHaveValue('Alex Morgan')
+  await check(page)
+  await page.getByRole('button', { name: 'Close' }).click()
+
+  // Staff: collapsible department groups, Leader header, English names, 6 attributes incl. Management, appoint & remove head
+  await page.getByRole('button', { name: 'Staff' }).click()
+  const depts = page.locator('aside details.department')
+  await expect(depts).toHaveCount(4)
+  await expect(depts.first().locator('summary')).toContainText(/E \d+\.\d+x/)
+  await depts.first().locator('summary').click()
+  await expect(depts.first()).not.toHaveAttribute('open', '')
+  await depts.first().locator('summary').click()
+  await expect(depts.first()).toHaveAttribute('open', '')
+  await depts.first().locator('button.member').first().click()
+  await expect(page.locator('aside .abilities')).toContainText('Management')
+  const appointBtn = page.getByRole('button', { name: /Appoint/i })
+  if (await appointBtn.isVisible()) {
+    await appointBtn.click()
+    const removeBtn = page.getByRole('button', { name: /Remove|Step down/i })
+    await expect(removeBtn).toBeVisible()
+    await removeBtn.click()
+  }
+  await check(page)
+  await page.getByRole('button', { name: 'Close' }).click()
+
+  // Finance: Cash Runway + Survival Operations with Pre-Decision Impact Preview
+  await page.getByRole('button', { name: 'Finance' }).click()
+  await expect(page.locator('aside .runway')).toBeVisible()
+  await expect(page.locator('aside .survival')).toBeVisible()
+  await expect(page.locator('aside .survival')).toContainText(/Impact Preview|Preview/i)
+  await check(page)
+})

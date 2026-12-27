@@ -176,3 +176,46 @@
 ・**v1.1 實際額度結算**：
   ・Codex（`gpt-6.3-astra medium`）：基準 1,164,935 → Step A **144,410** ＋ Step B **46,978** ＋ Step C **138,587** ＋ Step D **0** ＝ **329,975 non-cached tokens**（累計 1,494,910；於單次 Step C 結算時超出 320,000 硬停損 9,975 tokens，隨即完全停止 Codex 呼叫）。
   ・Claude Code（`Opus 5.6`）：**0%**（未動用）。
+
+## v1.2A（PR #6：Step A 檢查點回報，Draft PR 待核准續跑 Step B UI）
+・**開發分支與狀態**：`feat/v1.2a-people-leader-survival`（從 `main` `309f314` 切出；v1.1 已於 2026-12-27 合併上線）。因 Step A 核心引擎實耗 **214,428 non-cached tokens**（已跨過 180,000 範圍檢查點、距 260,000 硬停損僅餘 45,572），為嚴守 **0 超標** 停損鐵律，於 Step A 全綠完成後立即停手並建立 Draft PR #6 回報，等待核准加開 Step B（UI＋E2E＋截圖）額度。
+・**Step A 已完成核心引擎與持久化交付**：
+  ・**全面英文姓名系統**：新增 `ceoName`（預設 `Gary Chen`，可透過 `setCeoName` 修改）；建立 200+ 英文名 × 150+ 英文姓無重複姓名池（`src/data/employeeNames.ts`、`src/engine/employees/names.ts`）；4 名初始員工改為自然英文姓名（`Annie Chen`、`Ethan Lin`、`Michelle Wang`、`Olivia Huang`）；舊存檔中文姓名透過 `employeeId + initialSeed` 確定性映射並永久寫入存檔。
+  ・**6 大素質＋24 種特質＋Schema v6 原子無損遷移**：
+    ・6 素質：業務能力（`sales`）、專業能力（`expertise`）、國際市場能力（`globalMarket`）、理賠能力（`claims`）、忠誠度（`loyalty`）、**營運管理能力（`management`）**。
+    ・已核對 Repo 舊版 8 欄位（`BD, INS, NEG, ANA, REL, OPS, TEAM, LEAD`）並實作確定性安全映射（`src/persistence/migrations.ts`）：
+      ・`sales = clamp(round(0.65·BD + 0.35·REL), 1, 100)`
+      ・`expertise = clamp(round(0.60·INS + 0.40·ANA), 1, 100)`
+      ・`globalMarket = clamp(round(0.55·NEG + 0.25·INS + 0.20·REL), 1, 100)`
+      ・`claims = clamp(round(0.45·INS + 0.35·ANA + 0.20·NEG), 1, 100)`
+      ・`loyalty = clamp(round(0.55·TEAM + 0.45·REL), 1, 100)`
+      ・`management = clamp(round(0.50·OPS + 0.35·LEAD + 0.15·TEAM), 1, 100)`
+    ・特質由 12 種擴充至 **24 種（`T01`–`T24`）**，每人最多 2 個、含互斥規則與統一效果計算管線（`src/engine/employees/traits.ts`）。
+    ・Schema 升級至 **v6**（`SAVE_SCHEMA_VERSION = 6`），遷移前於 IndexedDB 保留原始 `v5` 備份（`v5Backup`），遷移失敗絕不清空或覆寫舊存檔。
+  ・**部門 Leader 影響力引擎（`src/engine/employees/leader.ts`）**：`L = 0.55·management + 0.30·DeptCore + 0.15·loyalty`（含 `T13` 天生領袖 `+8`）、效率倍率 `E = 1 + (L - 50) / 200`（僅於工作產出計算一次不重複疊加）、每日團隊心情 `clamp((L - 50) / 25, -2, +2)`；主管請假由在勤最高職等副手代理（加成折減 30%），無代理則 `E = 0.90`；支援 `appointHead`／`removeHead`。
+  ・**五階段漸進式金流危機＋CEO 求生決策（`src/engine/economy/survival.ts`）**：
+    ・階段：`normal` → `warning`（負現金 1–6 日）→ `bonus_freeze`（達 7 日）→ `arrears`（發薪日欠薪）→ `exodus`（超忍耐期限離職潮），最後一名受僱員工離開才破產（CEO 不計入）。
+    ・忍耐天數 `G = clamp(7 + round(0.35·loyalty) ± 特質, 3, 49)`，超期每日確定性判定離職且離職不消除既有欠薪。
+    ・CEO 求生指令：`cutSalaries`（5–20%、30 日冷卻、原始基準 70% 下限、不回溯扣減欠薪）、`layoffEmployee`（0.5–6 個月資遣費＋欠薪，須有足額現金）、`sellEquipment`（25–65% 折舊殘值、單筆原子入帳防重複變賣）、`toggleHiringFreeze`、`restoreSalaries`；現金轉正優先自動清償欠薪，清償完畢給予留任老臣忠誠度與士氣回血。
+    ・提供純引擎計算函式 `computeCashRunwayDays` 與 `previewSalaryCut`／`previewLayoff`／`previewSellEquipment` 供 Step B UI 直接串接。
+・**Step A 驗證與 300 場 36 個月模擬對照（vs v1.1）**：
+  ・`npm run typecheck`（含 `tsconfig.engine.json` 純引擎隔離）：通過。
+  ・Vitest：**26 檔案／230 測試全數通過**（新增 `tests/engine/v12a.test.ts` 與 `tests/persistence/migrationV6.test.ts`，22 項新增測試全綠）。
+  ・300 場 36 個月模擬（共推進 287,117 天、46,069 次事件決策，全程採用真實五階段危機與最後員工離職破產規則）：
+    ・保守策略：存活 **97%**（v1.1 為 97%）、成交率 **46.63%**（v1.1 為 45.21%）、續保率 **83.24%**（v1.1 為 81.92%）。
+    ・均衡策略：存活 **90%**（v1.1 為 89%）、成交率 **62.26%**（v1.1 為 61.83%）、續保率 **83.56%**（v1.1 為 83.12%）。
+    ・積極策略：存活 **46%**（v1.1 為 46%）、成交率 **71.04%**（v1.1 為 74.36%）、續保率 **86.53%**（v1.1 為 87.48%）。
+    ・各項指標均落於 v1.1 基準 **5%** 容許誤差內；狀態不變量違反 **0**、缺勤產出 **0**、重複入帳 **0**、重複決策 **0**、卡死任務 **0**。
+  ・`npm run build`：通過（JS gzip 總量約 **326.1 kB**，遠低於 700 kB 上限）。
+・**Step A 實際額度結算（嚴守停損零超標）**：
+  ・Codex（`gpt-6.3-astra medium`）：基準 1,494,910 → Step A **214,428 non-cached tokens**（累計 1,709,338；距 260,000 硬停損尚餘 45,572，未進入 Step B）。
+  ・Claude Code（`Opus 5.6`）：**0%**（未動用）。
+・**待續跑項目（Step B＋Step C）**：部門分類收合式員工清單＋主管任命／撤換 UI、CEO 姓名編輯與 6 素質／24 特質詳情卡、現金跑道儀表＋五階段危機橫幅與求生決策預覽面板、完整雙語 i18n、Playwright 桌機／iPhone E2E 與 6 張驗收截圖（`artifacts/v1.2a/`）。
+
+・**Step B＋C（UI、雙語 i18n、CEO 中性預設名、E2E 與 6 張截圖驗收）已完成，PR #6 轉為 Ready for Review（未合併 main）**：
+  ・**CEO 姓名中性預設**：依蓋瑞指示全面移除程式碼與測試中的 `Gary Chen` 硬編碼（`rg "Gary Chen" src/ tests/` 確認 0 筆）；開局頁提供選填「CEO 姓名」欄位（placeholder `自訂 CEO 名字（選填）`／`Custom CEO name (optional)`），留白或舊存檔遷移皆採中性預設 `CEO`，並可隨時於設定頁與財務頁修改（`setCeoName`）。
+  ・**部門分類收合員工清單＋主管控制**：依四大部門收合展開、內部依職等由高至低排序，標頭即時顯示人數、平均心情、現任主管／代理主管（-30%）／主管空缺，以及 `E` 效率、`L` 分數與每日心情變化；支援一鍵任命與卸任部門主管、完整呈現 6 大素質（含營運管理能力／Management）與最多 2 項特質說明，原有異常／過勞／缺勤篩選完全保留。
+  ・**現金跑道天數儀表＋五階段危機＋營運求生決策預覽**：HUD 與財務面板即時顯示現金跑道剩餘天數（`computeCashRunwayDays`），負現金時出現五階段危機橫幅與積欠薪資總額；財務面板整合減薪（5–20%）、資遣、出售設備的決策前影響預覽（每月節省、跑道變化、士氣／忠誠衝擊、資遣費與現金足夠檢查、殘值與失去加成），以及凍結招募／恢復原薪與最後一位同仁離職才觸發的破產覆蓋頁（CEO 不計入）。
+  ・**完整繁英雙語與品質驗證**：`npm run typecheck` 0 錯誤；Vitest **230/230 全過**（26 檔，含 300 場 36 個月模擬與 v1.1 基準誤差 5% 內）；Vite 建置總 JS gzip **330.92 kB**（低於 700 kB 門檻）；Playwright E2E **48/48 全過**（桌機 1440×900 繁英＋iPhone 390×844／375×667；0 console／page error、0 水平溢位、手機觸控 ≥ 44px、EN 0 CJK 外洩、繁中 0 簡體字 0 破折號）。
+  ・**驗收截圖（6 張 PNG，未錄影片）**：`artifacts/v1.2a/` 下 `desktop-1440-dept-staff.png`、`desktop-1440-survival.png`、`desktop-1440-main.png`、`desktop-1440-en.png`、`iphone-390-staff.png`、`iphone-375-main.png` 全數目視確認通過。
+  ・**v1.2A Codex（`gpt-6.3-astra medium`）實耗額度**：Step A `214,428`＋Step B `110,532`（`61,338 + 49,194`）＋Step C `0` ＝ **`324,960` non-cached tokens**（低於 350,000 硬停損 25,040 tokens，累計 `1,819,870`）；Claude Code **0%**。

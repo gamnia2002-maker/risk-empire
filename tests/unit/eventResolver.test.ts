@@ -62,7 +62,7 @@ function scenario(id: EventTemplateId) {
     t.caseId = t.id
   } else if (id === 'E22') e.fatigue = 70
   else if (id === 'E23') enqueue(s, 'Operation', 'correction', c.id, 1, day, 15, 1, p.id)
-  else if (id === 'E24') e.trait = 'T10'
+  else if (id === 'E24') { e.trait = 'T10'; e.traits = ['T10'] }
   return s
 }
 
@@ -97,7 +97,7 @@ for (const id of ids) for (const optionId of Object.keys(events[id].options) as 
       expect(result.policies).toEqual(s.policies)
     }
     assertInvariants(result)
-    validateSave({ ...result, schemaVersion: 5, gameVersion: '0.5.0', saveId: 'events', revision: 1 })
+    validateSave({ ...result, schemaVersion: 6, gameVersion: '0.5.0', saveId: 'events', revision: 1 })
   })
 }
 

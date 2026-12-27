@@ -1,4 +1,5 @@
-import { living as l } from '../i18n/zh-TW'
+import { living as l, traitDescriptions } from '../i18n/zh-TW'
+import { getDepartmentLeaderSummary } from '../engine/employees/leader'
 import { deriveEmployeeMood, isAbnormalMood } from '../engine/employees/mood'
 import { present } from '../engine/tasks/delegation'
 import { clientName } from './Business'
@@ -10,26 +11,34 @@ import { Crown, ChevronRight } from 'lucide-react'
 import { balance } from '../data/balance'
 import { rate } from '../engine/economy/ledger'
 import type { Candidate, Department, Employee, GameState, Priority } from '../engine/types'
-import { tr, date, attributes, departments, departmentIds, money, person, tasks, traits } from '../i18n'
+import { tr, copy, date, attributes, departments, departmentIds, money, person, tasks, traits } from '../i18n'
 import { specialties, specialtyLabels, type Specialty } from '../data/specialties'
 import { brokerage, dispatch } from '../state/gameStore'
 import { navigate, notify, useUI } from '../state/uiStore'
 
-const trait = (e: Candidate) => (e.trait ? tr(traits[e.trait].name) : tr('無特殊特質'))
+const employeeTraits = (e: Candidate) => e.traits ?? (e.trait ? [e.trait] : [])
+const trait = (e: Candidate) =>
+  employeeTraits(e).map((id) => tr(traits[id].name)).join(copy('・', ' · ')) || tr('無特殊特質')
+
 function Abilities({ employee: e }: { employee: Candidate }) {
   return (
+    <>
+      {employeeTraits(e).map((id) => (
+        <p key={id} className="trait"><strong>{tr(traits[id].name)}</strong> {tr(traitDescriptions[id])}</p>
+      ))}
     <div className="abilities">
       {Object.entries(attributes).map(([id, label]) => {
         const value = e.attributes[id as keyof typeof attributes]
         return (
           <div key={id}>
             {tr(label)}
-            <b>{value}</b>
+            <b>{Math.round(value)}</b>
             <meter min="0" max="100" value={value} />
           </div>
         )
       })}
     </div>
+    </>
   )
 }
 function DepartmentSelect({ value, onChange }: { value: Department; onChange: (d: Department) => void }) {
@@ -47,7 +56,7 @@ function DepartmentSelect({ value, onChange }: { value: Department; onChange: (d
     </select>
   )
 }
-function Recruit({ candidate: c, full }: { candidate: Candidate; full: boolean }) {
+function Recruit({ candidate: c, full, frozen }: { candidate: Candidate; full: boolean; frozen: boolean }) {
   const [department, choose] = useState<Department>('CE')
   const cost = rate(c.salary, balance.staff.hiringCostBps)
   return (
@@ -60,20 +69,20 @@ function Recruit({ candidate: c, full }: { candidate: Candidate; full: boolean }
         {tr('月薪')} {money(c.salary)} {tr('・ 招募費')} {money(cost)}
       </p>
       <details>
-        <summary>{tr('專業能力')}</summary>
+        <summary>{tr('六項能力')}</summary>
         <Abilities employee={c} />
       </details>
       <div className="row">
         <DepartmentSelect value={department} onChange={choose} />
         <button
           className="primary"
-          disabled={full}
+          disabled={full || frozen}
           onClick={() =>
             dispatch({ type: 'hireEmployee', department, candidateId: c.id }) &&
             notify(() => person(c) + ' ' + tr('已加入') + tr(departments[department]))
           }
         >
-          {full ? tr('座位已滿') : tr('聘用')}
+          {frozen ? tr('招募已凍結') : full ? tr('座位已滿') : tr('聘用')}
         </button>
       </div>
     </article>
@@ -116,7 +125,7 @@ function Career({ game, employee: e }: { game: GameState; employee: Employee }) 
           <button
             className="primary"
             onClick={() =>
-              brokerage.assignDepartmentHead(e.id, e.department) &&
+              dispatch({ type: 'appointHead', employeeId: e.id, department: e.department }) &&
               notify(() => tr('已任命') + person(e) + tr('為部門主管'))
             }
           >
@@ -124,11 +133,9 @@ function Career({ game, employee: e }: { game: GameState; employee: Employee }) 
           </button>
         )}
         {e.isDepartmentHead && (
-          <small>
-            {tr('現任')}
-            {tr(departments[e.department])}
-            {tr('主管')}
-          </small>
+          <button onClick={() => dispatch({ type: 'removeHead', department: e.department })}>
+            {tr('卸任部門主管')}
+          </button>
         )}
       </div>
       <div className="row">
@@ -191,7 +198,7 @@ function Member({ employee: e, game }: { employee: Employee; game: GameState }) 
       <span>
         <strong>{person(e)}</strong> <Rank employee={e} />
         <small>
-          {tr(departments[e.department])} ・ {trait(e)}
+          {trait(e)}
         </small>
         <small>{staffStatus(e, game)}</small>
         <Focus employee={e} />
@@ -231,9 +238,35 @@ export function Staff({ game: s }: { game: GameState }) {
         ))}
       </div>
       {!team.length && <p>{tr(l.none)}</p>}
-      {team.map((e) => (
-        <Member game={s} employee={e} key={e.id} />
-      ))}
+      {departmentIds.map((dept) => {
+        const members = team.filter((e) => e.department === dept).sort((a, b) =>
+          rankIndex(b) - rankIndex(a) || Number(b.isDepartmentHead) - Number(a.isDepartmentHead),
+        )
+        if (filter !== 'all' && !members.length) return null
+        const roster = s.employees.filter((e) => e.department === dept)
+        const mood = roster.length ? Math.round(roster.reduce((sum, e) => sum + e.morale, 0) / roster.length) : '/'
+        const summary = getDepartmentLeaderSummary(s, dept)
+        const leader = roster.find((e) => e.id === (summary.deputyId ?? summary.leaderId))
+        return (
+          <details key={dept} className="department" open>
+            <summary>
+              <strong>{tr(departments[dept])} ({roster.length})</strong>
+              <span>{tr('平均心情')} {mood}</span>
+              <span className="leader">
+                {summary.mode === 'vacant' || !leader
+                  ? tr('主管空缺')
+                  : (summary.mode === 'deputy' ? tr('代理主管') + ' (-30%)' : tr('部門主管')) + ' ' + person(leader)}
+              </span>
+              <small>
+                <span title={tr('主管效率')}>E {summary.efficiencyE.toFixed(2)}x</span>
+                <span title={tr('領導分數')}>L {summary.scoreL?.toFixed(1) ?? '/'}</span>
+                <span>{tr('每日心情')} {summary.dailyMoodDelta > 0 && '+'}{summary.dailyMoodDelta.toFixed(2)}</span>
+              </small>
+            </summary>
+            {members.map((e) => <Member game={s} employee={e} key={e.id} />)}
+          </details>
+        )
+      })}
       <details>
         <summary>
           {tr(l.history)} · {s.resignedEmployees.length}
@@ -250,7 +283,7 @@ export function Staff({ game: s }: { game: GameState }) {
       </h3>
       {!s.candidates.length && <p>{tr('下個月將有新的人選。')}</p>}
       {s.candidates.map((c) => (
-        <Recruit key={c.id} candidate={c} full={s.employees.length >= s.office.headcountCap} />
+        <Recruit key={c.id} candidate={c} frozen={s.company.hiringFreeze} full={s.employees.length >= s.office.headcountCap} />
       ))}
     </>
   )
@@ -325,7 +358,7 @@ export function Inspector({ game: s, employee: e }: { game: GameState; employee:
             disabled={
               mode === 'raise'
                 ? s.processedCommandIds.includes(`raise:${e.id}:${s.gameDay}`)
-                : s.ledger.some((entry) => entry.transactionKey === `spot-bonus:${e.id}:d${s.gameDay}`)
+                : !['normal', 'warning'].includes(s.company.crisisStage) || s.ledger.some((entry) => entry.transactionKey === `spot-bonus:${e.id}:d${s.gameDay}`)
             }
             onClick={() => dispatch({ type: 'grantSpotRaiseOrBonus', employeeId: e.id, mode })}
           >
@@ -354,7 +387,7 @@ export function Inspector({ game: s, employee: e }: { game: GameState; employee:
       </label>
       <p>{tr('改派其他小組後，熟練度會重設為 80%。')}</p>
       <p>{work.length ? work.map((t) => tr(tasks[t.type])).join(tr('、')) : tr('目前沒有指派的工作')}</p>
-      <h3>{tr('專業能力')}</h3>
+      <h3>{tr('六項能力')}</h3>
       <Abilities employee={e} />
       <div className="row">
         {tr('調整部門')}

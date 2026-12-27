@@ -45,8 +45,8 @@ const lines = ['property', 'marine', 'liability', 'engineering']
 const ids = list(text)
 const template = one(...Object.keys(events))
 const candidate = { specialty: one(...Object.keys(specialtyLabels)), specialtyProficiency: between(0.8, 1.3),
-  id: text, name: text, salary: pos, trait: nullable(one(...Object.keys(b.traits))),
-  attributes: shape(Object.fromEntries(attributes.map(a => [a, between(1, 100, true)]))) }
+  id: text, name: text, salary: pos, traits: list(one(...Object.keys(b.traits))), trait: nullable(one(...Object.keys(b.traits))),
+  attributes: shape(Object.fromEntries(attributes.map(a => [a, between(1, 100, a !== 'loyalty')]))) }
 const event = { eventInstanceId: text, templateId: template, caseId: nullable(text), major: bool,
   targetClientId: nullable(text), targetEmployeeIds: ids, targetDepartmentIds: list(department),
   targetTaskIds: ids, createdDay: nat, dueDay: nullable(nat) }
@@ -77,12 +77,13 @@ const settlement = { settlementKey: text, settledDay: nat }
 const ar = { receivableId: text }
 const expense = { sourceId: text }
 const slot: Rule = x => text(x) && /^(desk-[1-9]\d*|coffee-[12]|itSystem|meetingRoom|claimRoom)$/.test(String(x))
-const desk = { slotId: slot, employeeId: text }
+const desk = { slotId: slot, employeeId: (x: unknown) => x === '' || text(x) }
 const bonus = one(...Object.keys(bonusPolicies))
 const floorNumber = one(1,2,3,4)
 const money = between(-max, max, true)
 const decidedDay: Rule = x => x === undefined || nat(x)
 const employee = {
+  baseSalary: pos, owedArrears: nat, arrearsSinceDay: nullable(nat), arrearsDays: nat, enduredArrears: bool,
   ...candidate, rank: one(...ranks.map(r => r.id)), experience: between(0,max), isDepartmentHead: bool,
   department, hiredDay: nat, fatigue: score, morale: score, exp: between(0,max),
   attendanceStatus: one('present','on_leave','sick_leave','forced_rest'), absenceStartDay: nullable(nat),
@@ -105,7 +106,8 @@ const schema = shape({
   schemaVersion: one(SCHEMA_VERSION), gameVersion: text, saveId: text, revision: nat, initialSeed: uint, rngState: uint,
   gameDay: nat, nextSequence: pos, speed: one(0,1,3), resumeSpeed: one(1,3), processedCommandIds: ids,
   settings: shape({ reducedMotion: bool, locale: one('zh-TW','en') }),
-  company: shape({ difficulty: one('standard','challenge'), name: text, cash: between(-max,max,true), liabilities: nat, reputation: score,
+  company: shape({ actingDepartments: x => x === undefined || list(department)(x), ceoName: text, hiringFreeze: bool, lastSalaryCutDay: nullable(nat), everHadArrears: bool,
+    negativeCashDays: nat, crisisStage: one('normal','warning','bonus_freeze','arrears','exodus'), difficulty: one('standard','challenge'), name: text, cash: between(-max,max,true), liabilities: nat, reputation: score,
     marketRelationship: score, culture: score, operationalRisk: score, marketMultiplier: between(b.market.min,b.market.max),
     crisisSinceDay: nullable(nat), status: one('operating','crisis','bankrupt') }),
   departmentPriorities: shape(Object.fromEntries(departments.map(d => [d, priority]))),
@@ -135,7 +137,8 @@ const schema = shape({
       resolvedEffects: list(effect), resolvedDay: nat })),
     cooldownUntil: x => record(x) && Object.entries(x).every(([k,v]) => template(k) && nat(v)) }),
   ledger: list(variant('kind', { transactionKey: text, day: nat, amount: pos }, {
-    revenue: ar, collection: ar, writeOff: ar, spotBonus: expense, payroll: expense, personnelCost: expense, rent: expense,
+    revenue: ar, collection: ar, writeOff: ar, spotBonus: expense, payroll: expense, personnelCost: { ...expense, grossPayroll: x => x === undefined || pos(x) },
+    equipmentSale: expense, severance: expense, arrearsRepayment: expense, rent: expense,
     overhead: expense, maintenance: expense, recruitment: expense, equipment: expense, expansion: expense,
     floorExpansion: expense, decor: expense, annualBonus: expense,
     eventExpense: expense, eventIncome: expense, reversal: { reversesKey: text },
@@ -185,9 +188,9 @@ function references(s: SavePayload) {
   for (const e of staff.values()) check(e.hiredDay <= day && s.office.floors[e.floorId - 1]?.seatIds.includes(e.seatId) &&
     floor.departments.includes(e.department) && (e.forcedRestDay === null || e.forcedRestDay > day), 'Invalid employee')
   unique(s.equipment.map(i => i.slotId))
-  unique(s.equipment.flatMap(i => 'employeeId' in i ? [i.employeeId] : []))
+  unique(s.equipment.flatMap(i => 'employeeId' in i && i.employeeId ? [i.employeeId] : []))
   for (const i of s.equipment) check(i.floorId === 1 && floor.slotIds.includes(i.slotId) && i.purchasedDay <= day &&
-    (!('employeeId' in i) || (staff.has(i.employeeId) && i.slotId.startsWith('desk-'))) &&
+    (!('employeeId' in i) || ((!i.employeeId || staff.has(i.employeeId)) && i.slotId.startsWith('desk-'))) &&
     s.ledger.some(e => e.kind === 'equipment' && e.sourceId === i.id && e.day === i.purchasedDay &&
       e.amount === b.equipment[i.type].cost), 'Invalid equipment')
   const client = new Map(s.clients.map(c => [c.id,c]))
@@ -255,10 +258,7 @@ function references(s: SavePayload) {
   }
   check(s.progression.level === evaluateCompanyLevel(s).level &&
     (!s.progression.specializationAchievement || s.progression.expansionUnlocked), 'Inconsistent unlocks')
-  const c = s.company
-  check(c.cash >= 0 ? c.status === 'operating' && c.crisisSinceDay === null :
-    c.crisisSinceDay !== null && c.crisisSinceDay <= day &&
-    c.status === (day - c.crisisSinceDay >= b.finance.crisisDays ? 'bankrupt' : 'crisis'), 'Invalid crisis')
+
 }
 
 export function validateSave(input: unknown): SavePayload {

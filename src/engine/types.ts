@@ -6,9 +6,10 @@ export type RenewalStrategy = keyof typeof renewalLabels
 export type RiStance = keyof typeof negotiationLabels
 export type GameSpeed = 0 | 1 | 3
 export type Department = 'CE' | 'RI' | 'Claim' | 'Operation'
-export type Attribute = 'BD' | 'INS' | 'NEG' | 'ANA' | 'REL' | 'OPS' | 'TEAM' | 'LEAD'
+export type Attribute = 'sales' | 'expertise' | 'globalMarket' | 'claims' | 'loyalty' | 'management'
 export type Trait = 'T01' | 'T02' | 'T03' | 'T04' | 'T05' | 'T06'
   | 'T07' | 'T08' | 'T09' | 'T10' | 'T11' | 'T12'
+  | 'T13' | 'T14' | 'T15' | 'T16' | 'T17' | 'T18' | 'T19' | 'T20' | 'T21' | 'T22' | 'T23' | 'T24'
 export type Industry = 'semiconductor' | 'logistics' | 'renewables' | 'manufacturing'
 export type ClientSize = 'small' | 'medium' | 'large'
 export type PolicyLine = 'property' | 'marine' | 'liability' | 'engineering'
@@ -21,11 +22,17 @@ export interface Candidate {
   id: string
   name: string
   attributes: Record<Attribute, number>
+  traits: Trait[]
   trait: Trait | null
   salary: Money
 }
 
 export interface Employee extends Candidate {
+  baseSalary: Money
+  owedArrears: Money
+  arrearsSinceDay: number | null
+  arrearsDays: number
+  enduredArrears: boolean
   employmentStatus: 'active' | 'resigned'
   attendanceStatus: 'present' | 'on_leave' | 'sick_leave' | 'forced_rest'
   absenceStartDay: number | null
@@ -189,7 +196,8 @@ export type LedgerEntry = Readonly<{
   amount: Money
 } & (
   | { kind: 'revenue' | 'collection' | 'writeOff'; receivableId: string }
-  | { kind: 'spotBonus' | 'payroll' | 'personnelCost' | 'rent' | 'overhead' | 'maintenance'
+  | { kind: 'personnelCost'; sourceId: string; grossPayroll?: Money }
+  | { kind: 'equipmentSale' | 'severance' | 'arrearsRepayment' | 'spotBonus' | 'payroll' | 'rent' | 'overhead' | 'maintenance'
       | 'recruitment' | 'equipment' | 'floorExpansion' | 'decor' | 'annualBonus' | 'expansion' | 'eventExpense' | 'eventIncome'; sourceId: string }
   | { kind: 'reversal'; reversesKey: string }
 )>
@@ -256,7 +264,7 @@ export interface UnlockState {
 }
 
 export type Difficulty = 'standard' | 'challenge'
-export type GameOptions = { companyName?: string; difficulty?: Difficulty }
+export type GameOptions = { ceoName?: string; companyName?: string; difficulty?: Difficulty }
 export interface AnnualReviewSnapshot {
   reputation?: number
   year: number
@@ -285,6 +293,13 @@ export interface GameState {
   speed: GameSpeed
   resumeSpeed: 1 | 3
   company: {
+    actingDepartments?: Department[]
+    ceoName: string
+    crisisStage: 'normal' | 'warning' | 'bonus_freeze' | 'arrears' | 'exodus'
+    negativeCashDays: number
+    hiringFreeze: boolean
+    lastSalaryCutDay: number | null
+    everHadArrears: boolean
     difficulty: Difficulty
     name: string
     cash: Money
@@ -332,7 +347,7 @@ export interface GameState {
   settings: { reducedMotion: boolean; locale: 'zh-TW' | 'en' }
 }
 
-export const SAVE_SCHEMA_VERSION = 5
+export const SAVE_SCHEMA_VERSION = 6
 export const SCHEMA_VERSION = SAVE_SCHEMA_VERSION
 export interface SavePayload extends GameState {
   schemaVersion: typeof SCHEMA_VERSION

@@ -29,7 +29,7 @@ export const balance = {
     opportunityIndustries: industryOrder,
   },
   finance: {
-    rent, overhead, personnelCostBps, cashWarningMonths: 2, crisisDays: 30,
+    rent, overhead, personnelCostBps, cashWarningMonths: 2,
     cededPremiumBps: 3000, brokerageBps: 500,
     receivableDays: { new: 30, renewal: 30, brokerage: 45, fee: 15 } satisfies Record<RevenueSource['kind'], number>,
   },
@@ -54,15 +54,15 @@ export const balance = {
       commissionCheck: 10, correction: 20 },
   } satisfies { [D in Department]: Record<DepartmentTasks[D], number> },
   weights: {
-    CE: { BD: 0.3, REL: 0.2, INS: 0.2, NEG: 0.15, TEAM: 0.1, ANA: 0.05 },
-    RI: { NEG: 0.3, INS: 0.25, ANA: 0.2, REL: 0.15, TEAM: 0.1 },
-    Claim: { INS: 0.3, ANA: 0.25, NEG: 0.2, REL: 0.15, TEAM: 0.1 },
-    Operation: { OPS: 0.4, INS: 0.25, ANA: 0.2, TEAM: 0.15 },
-    management: { LEAD: 0.5, TEAM: 0.3, REL: 0.2 },
+    CE: { sales: 0.45, expertise: 0.25, globalMarket: 0.15, loyalty: 0.10, management: 0.05 },
+    RI: { globalMarket: 0.45, expertise: 0.30, sales: 0.10, loyalty: 0.10, management: 0.05 },
+    Claim: { claims: 0.45, expertise: 0.30, globalMarket: 0.10, loyalty: 0.10, management: 0.05 },
+    Operation: { management: 0.45, expertise: 0.30, loyalty: 0.15, claims: 0.10 },
+    management: { management: 0.55, expertise: 0.30, loyalty: 0.15 },
   } satisfies Record<Department | 'management', Partial<Record<Attribute, number>>>,
-  career: { raiseBps: 350, efficiencyPerRank: 0.025, coordination: 0.05, mentorExp: 0.25, mentorQuality: 6 },
+  career: { raiseBps: 350, efficiencyPerRank: 0.025, mentorExp: 0.25, mentorQuality: 6 },
   staff: {
-    attributeRange: [1, 100], scoreRange: [0, 100], baseWU: 10, maxWU: 25, wuDecimals: 2,
+    attributeRange: [1, 100], scoreRange: [0, 100], baseWU: 11.15, maxWU: 25, wuDecimals: 2,
     abilityBase: 0.5, abilityFactor: 0.01, moraleBase: 0.7, moraleFactor: 0.006,
     fatigueFactor: -0.005, maxLoad: 1.5, fatiguePerLoad: 6, recovery: 5,
     restThreshold: 85, restRecovery: 20, moraleRecovery: 0.15, overloadPenalty: 0.6,
@@ -75,7 +75,7 @@ export const balance = {
   renewalPlans: {
     defend_price: { chance: 0.04, trust: 3, margin: 9000, work: 2 },
     risk_engineering: { chance: 0.025, trust: 5, margin: 10000, work: 8 },
-    restructure_market: { chance: 0.055, trust: -3, margin: 9700, work: 7 },
+    restructure_market: { chance: 0.055, trust: -3, margin: 9100, work: 7 },
   },
   negotiation: {
     conservative_panel: { chance: 0.06, priceBps: 100, brokerageBps: -20, win: 1, loss: 0 },

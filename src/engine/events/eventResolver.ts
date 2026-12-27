@@ -1,3 +1,4 @@
+import { modifier } from '../employees/traits'
 import { grantPaidLeave, grantSpotRaiseOrBonus, reassignClientOwner } from '../commands'
 import { present } from '../tasks/delegation'
 import { events } from '../../data/events'
@@ -69,9 +70,12 @@ export function resolveEvent(s: GameState, id: string, option: EventOptionId, em
         break
       case 'MOR': case 'FAT': case 'salaryBps': case 'restDays': case 'recheckDays':
         for (const e of s.employees.filter(e => target ? e.department === target : event.targetEmployeeIds.includes(e.id))) {
-          if (code === 'MOR') e.morale = clamp(e.morale + delta)
+          if (code === 'MOR') e.morale = clamp(e.morale + delta * (delta < 0 ? modifier(e, 'eventLoss', 1) : 1))
           if (code === 'FAT') e.fatigue = clamp(e.fatigue + delta)
-          if (code === 'salaryBps') e.salary += rate(e.salary, delta)
+          if (code === 'salaryBps') {
+            e.salary += rate(e.salary, delta)
+            e.baseSalary += rate(e.baseSalary, delta)
+          }
           if (code === 'restDays') e.forcedRestDay = day + delta
           if (code === 'recheckDays') queue.cooldownUntil[event.templateId] = day + delta
           effects.push({ code, delta, targetId: e.id })
@@ -128,8 +132,4 @@ export function resolveEvent(s: GameState, id: string, option: EventOptionId, em
   while (queue.pending.length < b.events.pendingLimit && queue.priorityQueue.length)
     queue.pending.push({ ...queue.priorityQueue.shift()!, status: 'pending' })
   if (event.major && !queue.pending.some(e => e.major)) s.speed = s.resumeSpeed
-  if (s.company.cash < 0 && s.company.status === 'operating') {
-    s.company.crisisSinceDay = day
-    s.company.status = 'crisis'
-  }
 }
