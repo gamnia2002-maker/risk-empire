@@ -23,7 +23,7 @@ function legacy(schemaVersion: number) {
 test.each([0,1,2,3,4])('v%i preserves history and migrates exactly once', version => {
   const old = legacy(version)
   const save = validateSave(old)
-  expect(save.schemaVersion).toBe(6)
+  expect(save.schemaVersion).toBe(7)
   expect(save.ledger.length).toBeGreaterThan(0)
   for (const key of ['rngState','ledger','receivables','events','policies','tasks'] as const)
     expect(save[key]).toEqual(old[key])

@@ -1,3 +1,4 @@
+import { recordMilestone } from './milestones'
 import { ranks, levels } from '../../data/career'
 import { balance } from '../../data/balance'
 import { check, rate } from '../economy/ledger'
@@ -12,14 +13,17 @@ export function promote(s: GameState, id: string) {
   const next = nextRank(e)
   check(next && e.experience >= next.experience, '尚未符合升遷條件')
   e.rank = next.id
+  recordMilestone(e, s.gameDay, 'promoted', next.id)
   e.baseSalary += rate(e.baseSalary, balance.career.raiseBps)
   e.salary += rate(e.salary, balance.career.raiseBps)
 }
 
 export function appoint(s: GameState, id: string, department: Department) {
   const team = s.employees.filter(e => e.department === department)
-  check(team.some(e => e.id === id && e.rank === 'department_head'), '須由該部門的主管職級員工擔任')
+  const head = team.find(e => e.id === id && e.rank === 'department_head')
+  check(head, '須由該部門的主管職級員工擔任')
   if (s.company.actingDepartments) s.company.actingDepartments = s.company.actingDepartments.filter(d => d !== department)
+  if (!head.isDepartmentHead) recordMilestone(head, s.gameDay, 'appointed_leader', department)
   for (const e of team) e.isDepartmentHead = e.id === id
 }
 

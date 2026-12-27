@@ -1,3 +1,4 @@
+import { checkOfficeItem } from '../engine/office/placement'
 import { capable } from '../engine/tasks/delegation'
 import { officeActivityTypes } from '../data/events'
 import { achievements } from '../data/achievements'
@@ -13,7 +14,7 @@ import type { SavePayload } from '../engine/types'
 import { SCHEMA_VERSION } from '../engine/types'
 import { events } from '../data/events'
 import { specialtyLabels, negotiationLabels, renewalLabels } from '../data/specialties'
-import { migrate } from './migrations'
+import { upgradeSchema } from './migrations'
 
 type Rule = (x: unknown) => boolean
 type Shape = Record<string, Rule>
@@ -82,7 +83,10 @@ const bonus = one(...Object.keys(bonusPolicies))
 const floorNumber = one(1,2,3,4)
 const money = between(-max, max, true)
 const decidedDay: Rule = x => x === undefined || nat(x)
+const milestone = shape({ day: nat, kind: one('hired','promoted','appointed_leader','major_claim','survived_crisis'),
+  detail: x => x === undefined || text(x) })
 const employee = {
+  careerMilestones: (x: unknown) => Array.isArray(x) && x.length <= 20 && x.every(milestone),
   baseSalary: pos, owedArrears: nat, arrearsSinceDay: nullable(nat), arrearsDays: nat, enduredArrears: bool,
   ...candidate, rank: one(...ranks.map(r => r.id)), experience: between(0,max), isDepartmentHead: bool,
   department, hiredDay: nat, fatigue: score, morale: score, exp: between(0,max),
@@ -151,6 +155,8 @@ const schema = shape({
     itSystem: { slotId: one('itSystem') }, meetingRoom: { slotId: one('meetingRoom') }, claimRoom: { slotId: one('claimRoom') },
   })),
   office: shape({ id: text, unlockedFloors: list(floorNumber), headcountCap: pos,
+    placedItems: list(variant('kind', { id: text, refId: text, floor: floorNumber, x: nat, y: nat, rotation: one(0,90,180,270) },
+      { equipment: { itemType: one(...Object.keys(b.equipment)) }, decor: { itemType: one(...Object.keys(decor)) } })),
     decor: list(shape({ decorId: one(...Object.keys(decor)), floor: floorNumber })), expanded: bool, floors: list(shape({ id: pos, status: one('active','locked'),
     seatIds: ids, slotIds: list(slot), departments: list(department) })) }),
   progression: shape({ level: one(1,2,3,4,5), expansionUnlocked: bool, specializationAchievement: bool,
@@ -187,6 +193,10 @@ function references(s: SavePayload) {
     (/^candidate-[1-9]\d*$/.test(id) && Number(id.slice(10)) < s.nextSequence && !s.candidates.some(c => c.id === id))
   for (const e of staff.values()) check(e.hiredDay <= day && s.office.floors[e.floorId - 1]?.seatIds.includes(e.seatId) &&
     floor.departments.includes(e.department) && (e.forcedRestDay === null || e.forcedRestDay > day), 'Invalid employee')
+  unique(s.office.placedItems.map(i => i.id))
+  unique(s.office.placedItems.map(i => i.kind + ':' + i.refId))
+  check(s.office.placedItems.length === s.equipment.length + s.office.decor.length, 'Missing office item')
+  for (const item of s.office.placedItems) checkOfficeItem(s, item)
   unique(s.equipment.map(i => i.slotId))
   unique(s.equipment.flatMap(i => 'employeeId' in i && i.employeeId ? [i.employeeId] : []))
   for (const i of s.equipment) check(i.floorId === 1 && floor.slotIds.includes(i.slotId) && i.purchasedDay <= day &&
@@ -262,7 +272,13 @@ function references(s: SavePayload) {
 }
 
 export function validateSave(input: unknown): SavePayload {
-  const value = migrate(input)
+  let value: unknown
+  try {
+    value = upgradeSchema(input)
+  } catch (cause) {
+    if (cause instanceof TypeError) throw new Error('Invalid save schema', { cause })
+    throw cause
+  }
   check(schema(value), 'Invalid save schema')
   const save = value as SavePayload
   references(save)

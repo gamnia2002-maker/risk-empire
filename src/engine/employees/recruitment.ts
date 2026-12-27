@@ -1,9 +1,10 @@
+import { recordMilestone } from './milestones'
 import { attendanceDefaults } from './attendance'
 import { transition } from '../tasks/taskMachine'
 import { releaseEmployee } from '../tasks/delegation'
 import { balance as b } from '../../data/balance'
 import { candidatePool as pool } from '../../data/employees'
-import type { Attribute, Department, GameState, Trait } from '../types'
+import type { Employee, Attribute, Department, GameState, Trait } from '../types'
 import { training, supports } from '../brokerage'
 import { attributes } from './attributes'
 import { employeeName } from './names'
@@ -42,7 +43,9 @@ export function hire(s: GameState, id: string, department: Department, commandId
   check(candidate && seat, 'Candidate or seat unavailable')
   purchase(s, commandId, 'recruitment', rate(candidate.salary, b.staff.hiringCostBps))
   const focus = supports(department, candidate.specialty) ? {} : training(candidate.attributes, department)
-  s.employees.push({ ...candidate, baseSalary: candidate.salary, ...focus, ...newHire, department, ...seat, hiredDay: s.gameDay })
+  const employee: Employee = { ...candidate, baseSalary: candidate.salary, ...focus, ...newHire, department, ...seat, hiredDay: s.gameDay, careerMilestones: [] }
+  recordMilestone(employee, s.gameDay, 'hired')
+  s.employees.push(employee)
   s.candidates = s.candidates.filter(c => c !== candidate)
 }
 

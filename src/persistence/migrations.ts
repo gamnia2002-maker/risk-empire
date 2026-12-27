@@ -1,3 +1,4 @@
+import { syncDefaultPlacedItems } from '../engine/office/placement'
 import { clamp } from '../engine/employees/attributes'
 import { employeeName } from '../engine/employees/names'
 import { syncCrisis } from '../engine/economy/survival'
@@ -18,9 +19,22 @@ function upgradeV3(input: object) {
     ...input, company: { ...old.company, difficulty: old.company.difficulty ?? 'standard' } }
 }
 
-export function migrate(input: unknown): unknown {
+// Public migrations must pass the same schema, references and ledger checks as a load.
+export { validateSave as migrate } from './validation'
+
+export function upgradeSchema(input: unknown): unknown {
   if (!input || typeof input !== 'object' || !('schemaVersion' in input)) throw new Error('Missing schema')
   if (input.schemaVersion === SCHEMA_VERSION) return input
+  const old = input.schemaVersion === 6 ? input as GameState & { schemaVersion: 6 } : upgradeToV6(input)
+  const staff = (e: Employee): Employee => ({ ...e, careerMilestones: e.careerMilestones === undefined
+    ? [{ day: e.hiredDay, kind: 'hired' }] : e.careerMilestones })
+  const result = { ...old, schemaVersion: SCHEMA_VERSION, employees: old.employees.map(staff),
+    resignedEmployees: old.resignedEmployees.map(staff), office: { ...old.office, placedItems: old.office.placedItems === undefined ? [] : [...old.office.placedItems] } }
+  syncDefaultPlacedItems(result)
+  return result
+}
+
+function upgradeToV6(input: object & { schemaVersion: unknown }) {
   const old = upgradeLegacy(input) as GameState & { saveId: string }
   const people = [...old.employees, ...(old.resignedEmployees ?? []), ...old.candidates]
   const names = new Set(people.map(e => e.name).filter(name => !/\p{Script=Han}/u.test(name)))
@@ -41,7 +55,7 @@ export function migrate(input: unknown): unknown {
     return { ...c, ...fields, backupOwnerId: c.backupOwnerId ?? fields.backupOwnerId,
       primaryOwnerId: c.primaryOwnerId === undefined ? fields.primaryOwnerId : c.primaryOwnerId }
   })
-  const result = { ...old, employees, clients, schemaVersion: SCHEMA_VERSION, candidates: old.candidates.map(person),
+  const result = { ...old, employees, clients, schemaVersion: 6, candidates: old.candidates.map(person),
     company: { ...old.company, ceoName: old.company.ceoName?.trim() || 'CEO', negativeCashDays: 0,
       everHadArrears: false, hiringFreeze: false, lastSalaryCutDay: null },
     resignedEmployees: (old.resignedEmployees ?? []).map(staff),
@@ -54,7 +68,7 @@ function upgradeLegacy(input: object & { schemaVersion: unknown }): unknown {
   if (input.schemaVersion === 5 || input.schemaVersion === 4) return input
   if (input.schemaVersion === 0 && Object.keys(input).length === 4 &&
     'saveId' in input && 'revision' in input && 'gameVersion' in input)
-    return { ...createInitialState(1), ...input, schemaVersion: SCHEMA_VERSION }
+    return { ...createInitialState(1), ...input, schemaVersion: 6 }
   if (input.schemaVersion === 0 && 'office' in input) return { ...createInitialState(1), ...input }
   if (input.schemaVersion === 3) return upgradeV3(input)
   if (input.schemaVersion !== 1 && input.schemaVersion !== 2) throw new Error('Unsupported save schema')
@@ -63,7 +77,7 @@ function upgradeLegacy(input: object & { schemaVersion: unknown }): unknown {
   const expanded = old.office.expanded
   const hq = old.office.floors[0]
   const upstairs = hq.seatIds.slice(floors[1].cap)
-  const office = { ...old.office, unlockedFloors: expanded ? [1, 2] : [1], decor: [],
+  const office = { ...old.office, unlockedFloors: expanded ? [1, 2] : [1], decor: old.office.decor ?? [],
     headcountCap: floors[expanded ? 2 : 1].cap,
     floors: expanded ? [{ ...hq, seatIds: hq.seatIds.slice(0, floors[1].cap) },
       { id: 2, status: 'active', seatIds: upstairs, slotIds: [], departments: [...hq.departments] }]

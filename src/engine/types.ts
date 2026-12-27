@@ -27,6 +27,12 @@ export interface Candidate {
   salary: Money
 }
 
+export type CareerMilestone = {
+  day: number
+  kind: 'hired' | 'promoted' | 'appointed_leader' | 'major_claim' | 'survived_crisis'
+  detail?: string
+}
+
 export interface Employee extends Candidate {
   baseSalary: Money
   owedArrears: Money
@@ -44,6 +50,7 @@ export interface Employee extends Candidate {
   lastDelegationDay: number | null
   department: Department
   hiredDay: number
+  careerMilestones: CareerMilestone[]
   fatigue: number
   morale: number
   rank: Rank
@@ -249,6 +256,20 @@ export type Installation =
   | { [K in Exclude<SharedEquipment, 'coffeeBar'>]: { type: K; slotId: K } }[Exclude<SharedEquipment, 'coffeeBar'>]
 export type Equipment = Installation & { id: string; floorId: number; purchasedDay: number }
 
+export type Rotation = 0 | 90 | 180 | 270
+export type PlacementErrorCode = 'OUT_OF_BOUNDS' | 'FLOOR_LOCKED' | 'ENTRANCE_BLOCKED' | 'TILE_OCCUPIED'
+  | 'SEAT_BLOCKED' | 'DISCONNECTS_OFFICE' | 'ITEM_NOT_FOUND'
+export interface PlacedOfficeItem {
+  id: string
+  kind: 'equipment' | 'decor'
+  itemType: EquipmentType | DecorId
+  floor: Floor
+  x: number
+  y: number
+  rotation: Rotation
+  refId: string
+}
+
 export interface OfficeFloor {
   id: number
   status: 'active' | 'locked'
@@ -335,6 +356,7 @@ export interface GameState {
   annualBonusPolicy: BonusPolicy
   lastBonusPolicy: BonusPolicy | null
   office: {
+    placedItems: PlacedOfficeItem[]
     unlockedFloors: Floor[]
     headcountCap: number
     decor: { decorId: DecorId; floor: Floor }[]
@@ -347,7 +369,7 @@ export interface GameState {
   settings: { reducedMotion: boolean; locale: 'zh-TW' | 'en' }
 }
 
-export const SAVE_SCHEMA_VERSION = 6
+export const SAVE_SCHEMA_VERSION = 7
 export const SCHEMA_VERSION = SAVE_SCHEMA_VERSION
 export interface SavePayload extends GameState {
   schemaVersion: typeof SCHEMA_VERSION

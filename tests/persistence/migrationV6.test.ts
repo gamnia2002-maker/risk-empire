@@ -37,7 +37,7 @@ test.each([0,1,2,3,4,5])('v%i preserves financial, staffing and client history',
   const old = structuredClone(raw)
   const save = validateSave(raw)
   expect(raw).toEqual(old)
-  expect(save.schemaVersion).toBe(6)
+  expect(save.schemaVersion).toBe(7)
   expect(save.company.cash).toBe(raw.company.cash)
   for (const key of ['ledger','clients','tasks','achievements','rngState'] as const) expect(save[key]).toEqual(raw[key])
   const people = [...save.employees, ...save.resignedEmployees, ...save.candidates]
@@ -68,7 +68,7 @@ test('IndexedDB keeps the exact pre-upgrade payload through subsequent rotations
   const manager = createSaveManager('legacy', db)
   try {
     const state = await manager.load()
-    expect(await db.transact('legacy', slot => slot.current?.schemaVersion)).toBe(6)
+    expect(await db.transact('legacy', slot => slot.current?.schemaVersion)).toBe(7)
     for (let i = 0; i < 5; i++) await manager.save(state!)
     expect(await openDatabase(factory).transact('legacy', slot => slot.v5Backup)).toEqual(raw)
   } finally { await manager.close() }
@@ -90,7 +90,7 @@ test('corrupt legacy input aborts both load and direct writes', async () => {
   } finally { await manager.close() }
 })
 
-test('a failed v6 write rolls back the legacy backup in the same transaction', async () => {
+test('a failed v7 write rolls back the legacy backup in the same transaction', async () => {
   vi.stubGlobal('IDBKeyRange', IDBKeyRange)
   const db = openDatabase(new IDBFactory())
   const raw = legacy(5)

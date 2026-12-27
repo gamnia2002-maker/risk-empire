@@ -6,7 +6,7 @@ import { clamp } from './employees/attributes'
 import { startAbsence } from './employees/attendance'
 import { activity } from './events/activity'
 import { present, restoreOwner } from './tasks/delegation'
-import type { GameState, Specialty, RenewalStrategy, RiStance, Department, EventOptionId, GameSpeed, Installation, Priority } from './types'
+import type { GameState, PlacedOfficeItem, Rotation, Specialty, RenewalStrategy, RiStance, Department, EventOptionId, GameSpeed, Installation, Priority } from './types'
 import type { BonusPolicy } from '../data/career'
 import type { DecorId, Floor } from '../data/office'
 
@@ -25,7 +25,10 @@ export type GameCommand = { commandId: string } & (
   | { type: 'reassignClientOwner'; clientId: string; employeeId: string }
   | { type: 'EXPAND_FLOOR'; floor: 2 | 3 | 4 }
   | { type: 'ASSIGN_EMPLOYEE_FLOOR'; employeeId: string; floor: Floor }
-  | { type: 'PURCHASE_DECOR'; decorId: DecorId; floor: Floor }
+  | { type: 'placeOfficeItem'; item: PlacedOfficeItem }
+  | { type: 'moveOfficeItem'; itemId: string; floor: Floor; x: number; y: number }
+  | { type: 'rotateOfficeItem'; itemId: string; rotation?: Rotation }
+  | { type: 'buyDecor' | 'PURCHASE_DECOR'; decorId: DecorId; floor: Floor }
   | { type: 'PROMOTE_EMPLOYEE'; employeeId: string }
   | { type: 'ASSIGN_DEPARTMENT_HEAD'; employeeId: string; department: Department }
   | { type: 'SET_ANNUAL_BONUS_POLICY'; policy: BonusPolicy }
@@ -144,6 +147,7 @@ export function survivalCommand(s: GameState, cmd: SurvivalCommand) {
       check(post(s, { kind: 'equipmentSale', sourceId: equipmentId, amount: salvage, day,
         transactionKey: 'equipmentSale:' + equipmentId }), 'Duplicate sale')
       s.equipment = s.equipment.filter(i => i.id !== equipmentId)
+      s.office.placedItems = s.office.placedItems.filter(i => i.kind !== 'equipment' || i.refId !== equipmentId)
       break
     }
   }
