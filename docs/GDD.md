@@ -1,6 +1,6 @@
-# RISK EMPIRE｜風險帝國 — 正式 GDD 核心規則
+# RISK HOUSE｜風險事務所：正式 GDD 核心規則
 
-RISK EMPIRE｜風險帝國
+RISK HOUSE｜風險事務所
 v0.1 MVP 正式開發規格包
 
 文件版本：GDD v1.0／MVP Specification v1.0

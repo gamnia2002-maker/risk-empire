@@ -64,7 +64,7 @@ export const en = {
   '存檔連線中斷，請稍後再試。': 'Storage disconnected. Try saving again shortly.',
   '儲存空間不足，請清出空間後再試。': 'Storage quota exceeded. Free up space and try again.',
   年度報告與成就: 'Executive & achievements',
-  風險帝國: 'Risk Empire',
+  風險事務所: 'RISK HOUSE',
   保險經紀公司經營模擬: 'Insurance brokerage simulator',
   讀取失敗: 'Load failed',
   '無法開啟存檔。請關閉其他遊戲分頁，確認瀏覽器允許儲存資料後再試。':
@@ -332,7 +332,7 @@ export const en = {
   已儲存: 'Saved',
   儲存失敗: 'Save failed',
   進度已儲存: 'Progress saved',
-  '風險帝國-': 'Risk Empire-',
+  '風險事務所-': 'RISK HOUSE-',
   '無法匯出存檔，請稍後再試。': 'Export failed. Try again later.',
   '匯入後將取代目前進度，確定繼續嗎？': 'Replace current progress with this save?',
   已匯入存檔: 'Save imported',

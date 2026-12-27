@@ -70,7 +70,7 @@ function Welcome() {
       <div className="identity">
         <Language />
         <Crest />
-        <h1 id="title">{tr('風險帝國')}</h1>
+        <h1 id="title">{tr('風險事務所')}</h1>
       </div>
       <div className="eyebrow">{tr('保險經紀公司經營模擬')}</div>
       <div className="divider">
@@ -89,7 +89,7 @@ function Welcome() {
             ev.preventDefault()
             if (resume) start()
             else if (!revision || confirm(tr('成立新公司會取代目前的存檔，確定繼續嗎？')))
-              startNewGame({ companyName: name ?? tr('風險帝國'), ceoName, difficulty })
+              startNewGame({ companyName: name ?? tr('風險事務所'), ceoName, difficulty })
           }}
         >
           {resume ? (
@@ -104,7 +104,7 @@ function Welcome() {
               <label>
                 {tr('公司名稱')}
                 <input
-                  value={name ?? tr('風險帝國')}
+                  value={name ?? tr('風險事務所')}
                   maxLength={24}
                   onChange={(e) => rename(e.target.value.replace(/\u2014/g, ''))}
                 />

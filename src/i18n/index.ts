@@ -26,7 +26,7 @@ export function setLocale(value: Locale) {
   }
   if (typeof document === 'undefined') return
   document.documentElement.lang = value
-  document.title = tr('風險帝國')
+  document.title = brandTitle()
   const url = new URL(location.href)
   if (url.searchParams.has('lang')) {
     url.searchParams.set('lang', value)
@@ -44,7 +44,7 @@ export function loadLocale(saved: Locale = 'zh-TW') {
 }
 if (typeof document !== 'undefined') {
   document.documentElement.lang = locale()
-  document.title = tr('風險帝國')
+  document.title = brandTitle()
 }
 export {
   attributes,
@@ -66,8 +66,14 @@ export function date(day: number) {
   return copy(zh.date(day), `Y${1 + Math.floor(d / y)} M${1 + Math.floor((d % y) / m)} D${1 + (d % m)}`)
 }
 export const person = zh.person
+/** 官方顯示名稱：繁中為 RISK HOUSE｜風險事務所，英文為 RISK HOUSE。 */
+export function brandTitle() {
+  return locale() === 'en' ? 'RISK HOUSE' : 'RISK HOUSE｜風險事務所'
+}
+const defaultCompanyNames = new Set(['風險事務所', 'RISK HOUSE', '風險帝國', 'Risk Empire'])
 export function company(name: string) {
-  return name === '風險帝國' || name === 'Risk Empire' ? tr('風險帝國') : name
+  // 舊版預設公司名稱（風險帝國／Risk Empire）僅在顯示時換成新名稱，不改寫存檔內容。
+  return defaultCompanyNames.has(name) ? tr('風險事務所') : name
 }
 
 export function days(value: number) {

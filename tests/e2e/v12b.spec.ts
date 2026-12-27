@@ -81,6 +81,11 @@ test('pause, preview, reject inaccessible tiles, move, rotate, sell and restore 
   page,
   isMobile,
 }) => {
+  // 隨機種子可能在第 1 天觸發事件彈窗並遮住操作；彈窗一出現就自動選「稍後處理」關閉，避免測試偶發逾時。
+  const defer = page.locator('dialog').getByRole('button', { name: /^(Decide later|稍後處理)$/ })
+  await page.addLocatorHandler(defer, async (button) => {
+    await button.click()
+  })
   await page.locator('.furnish').click()
   await page.getByRole('button', { name: 'Buy', exact: true }).first().click()
   await page.getByRole('button', { name: 'Close', exact: true }).click()

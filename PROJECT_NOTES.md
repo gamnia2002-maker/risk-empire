@@ -1,11 +1,11 @@
-# PROJECT_NOTES.md：RISK EMPIRE｜風險帝國
+# PROJECT_NOTES.md：RISK HOUSE｜風險事務所
 
 最後更新：2026-12-27（UTC+8）
 當前分支：`main`
 狀態：v0.1 MVP（PR #1）已核准合併至 `main` 並部署至 GitHub Pages（`https://gamnia2002-maker.github.io/risk-empire/`）
 
 ## 1. 專案定位與不可違背鐵律
-・遊戲名稱：《RISK EMPIRE｜風險帝國》
+・遊戲名稱：《RISK HOUSE｜風險事務所》（英文：RISK HOUSE；2026-12-27 由蓋瑞定案，原名《RISK EMPIRE｜風險帝國》。GitHub Repo `gamnia2002-maker/risk-empire`、網址路徑 `/risk-empire/`、IndexedDB 資料庫名稱 `risk-empire` 與 localStorage 鍵值維持不變，確保既有存檔與書籤完全保留）
 ・定位：60% 經營養成＋40% 商業產險保經專業，單人即時模擬（可暫停／1x／3x），Local-First（無後端、無登入、無付費 API）。
 ・視覺風格：精品商務微縮風（深海軍藍 `#0F1E33`、暖灰、象牙白、胡桃木、霧面玻璃隔間、香檳金點綴），2.5D 等角俯視辦公室＋樓層切換架構（v0.1 開放 1F，預留 2F+ 擴建資料模型）。
 ・技術棧：React＋TypeScript＋PixiJS＋Zustand＋Vite＋IndexedDB＋Vitest＋Playwright。
@@ -242,3 +242,10 @@
   ・`desktop-1440-living-badges.png`、`desktop-1440-dept-focus.png`、`desktop-1440-placement.png`、`desktop-1440-en.png`、`iphone-390-main.png`、`iphone-375-placement.png`（6 張皆已逐一目視確認通過）。
 ・**v1.2B Codex（`gpt-6.3-astra medium`）實耗額度**：
   ・基準 `1,819,870` → Step A `89,733` ＋ Step B `175,856` ＋ Step C `0` ＝ **`265,589` non-cached tokens**（累計 `2,085,459`；單次 Step B 結算超出 240,000 硬停損 25,589 tokens，回傳後立即停止所有 Codex 呼叫）；Claude Code **0%**。
+
+## 品牌更名：RISK HOUSE｜風險事務所（PR #7 分支內，待核准合併）
+・蓋瑞於 2026-12-27（UTC+8）定案，遊戲官方顯示名稱由《RISK EMPIRE｜風險帝國》更名為 **《RISK HOUSE｜風險事務所》**（英文：**RISK HOUSE**）。
+・已更新：`index.html` 分頁標題、`src/i18n/index.ts` 的 `document.title`（繁中 `RISK HOUSE｜風險事務所`、英文 `RISK HOUSE`）、開局頁標題、預設公司名稱（繁中 `風險事務所`、英文 `RISK HOUSE`）、匯出存檔檔名前綴（`風險事務所-`／`RISK HOUSE-`）、引擎預設公司名稱、`src/renderer/index.html` 預覽頁標題、相關 E2E 斷言、`README.md` 與各 `docs/` 標題。
+・舊存檔相容：舊版預設公司名稱 `風險帝國`／`Risk Empire` 僅在顯示層（`company()`）換成新名稱，不改寫存檔內容。
+・刻意不變：GitHub Repo 名稱 `gamnia2002-maker/risk-empire`、`vite.config.ts` 的 `base: '/risk-empire/'`、IndexedDB 資料庫名稱 `risk-empire`、多分頁鎖定鍵 `risk-empire:`、localStorage 鍵值（`lang`、`tourSeen`）、`package.json` 的 `name`，確保既有 iPhone Safari 存檔與書籤完全保留。
+・本次更名僅以直接檔案編輯完成，Codex 與 Claude Code 皆未呼叫（0 tokens、0%）。

@@ -109,13 +109,13 @@ export const errors: Record<string, string> = {
 
 export const messages = {
   saved: '進度已儲存',
-  filePrefix: '風險帝國-',
+  filePrefix: '風險事務所-',
   exportFailed: '無法匯出存檔，請稍後再試。',
   replaceSave: '匯入後將取代目前進度，確定繼續嗎？',
   imported: '已匯入存檔',
   invalidSave: '存檔格式錯誤或版本不相容，請選擇有效的遊戲存檔。',
   commandFailed: '目前無法執行，請確認條件後再試。',
-  defaultCompany: '風險帝國',
+  defaultCompany: '風險事務所',
   enterName: '請輸入公司名稱',
 } as const
 
