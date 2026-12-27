@@ -26,6 +26,15 @@ export interface Candidate {
 }
 
 export interface Employee extends Candidate {
+  employmentStatus: 'active' | 'resigned'
+  attendanceStatus: 'present' | 'on_leave' | 'sick_leave' | 'forced_rest'
+  absenceStartDay: number | null
+  absenceEndDay: number | null
+  resignedDay: number | null
+  salarySatisfaction: number
+  delegationPressure: number
+  delegationExperience: number
+  lastDelegationDay: number | null
   department: Department
   hiredDay: number
   fatigue: number
@@ -41,6 +50,16 @@ export interface Employee extends Candidate {
 }
 
 export interface Client {
+  companyNameZh: string
+  companyNameEn: string
+  shortNameZh: string
+  shortNameEn: string
+  nameGenerationVersion: number
+  primaryOwnerId: string | null
+  backupOwnerId: string | null
+  activeDelegateId: string | null
+  handoverStatus: 'normal' | 'delegated' | 'pendingHandover' | 'needsOwner'
+  monthlyDelegationTrustPenalty: number
   taskForce: string[]
   renewalStrategy: RenewalStrategy | null
   riNegotiation: RiStance | null
@@ -131,6 +150,11 @@ export type Task = TaskAssignment & {
   requiredWU: number
   completedWU: number
   contributions: { employeeId: string; wu: number; quality: number }[]
+  serviceCall?: boolean
+  returnToOwner?: boolean
+  delegateId?: string
+  delegationK?: number
+  delegationEffectsApplied?: boolean
   assignedEmployeeIds: string[]
   qualityModifier: number
   successModifier: number
@@ -165,13 +189,15 @@ export type LedgerEntry = Readonly<{
   amount: Money
 } & (
   | { kind: 'revenue' | 'collection' | 'writeOff'; receivableId: string }
-  | { kind: 'payroll' | 'personnelCost' | 'rent' | 'overhead' | 'maintenance'
+  | { kind: 'spotBonus' | 'payroll' | 'personnelCost' | 'rent' | 'overhead' | 'maintenance'
       | 'recruitment' | 'equipment' | 'floorExpansion' | 'decor' | 'annualBonus' | 'expansion' | 'eventExpense' | 'eventIncome'; sourceId: string }
   | { kind: 'reversal'; reversesKey: string }
 )>
 
 type Digit = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
-export type EventTemplateId = `E0${Digit}` | `E1${0 | Digit}` | `E2${0 | Digit}` | `E3${0 | Digit}` | `E4${0 | 1 | 2}`
+export type OfficeDecision = 'firefighter_burnout_complaint' | 'resigned_client_reassignment'
+export type ActivityType = typeof import('../data/events').officeActivityTypes[number]
+export type EventTemplateId = OfficeDecision | `E0${Digit}` | `E1${0 | Digit}` | `E2${0 | Digit}` | `E3${0 | Digit}` | `E4${0 | 1 | 2}`
 export type EventOptionId = 'A' | 'B' | 'C'
 export type EventEffect =
   | { code: 'CASH' | 'REP' | 'RISK' | 'MKT' | 'CULT'; delta: number }
@@ -272,6 +298,9 @@ export interface GameState {
     status: 'operating' | 'crisis' | 'bankrupt'
   }
   departmentPriorities: Record<Department, Priority>
+  resignedEmployees: Employee[]
+  pendingServiceRequests: { clientId: string; taskId: string; createdDay: number }[]
+  recentOfficeActivities: { type: ActivityType; targetId: string; day: number; params: Record<string, string> }[]
   employees: Employee[]
   candidates: Candidate[]
   clients: Client[]
@@ -303,7 +332,7 @@ export interface GameState {
   settings: { reducedMotion: boolean; locale: 'zh-TW' | 'en' }
 }
 
-export const SAVE_SCHEMA_VERSION = 4
+export const SAVE_SCHEMA_VERSION = 5
 export const SCHEMA_VERSION = SAVE_SCHEMA_VERSION
 export interface SavePayload extends GameState {
   schemaVersion: typeof SCHEMA_VERSION

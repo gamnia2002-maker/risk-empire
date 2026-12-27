@@ -12,29 +12,31 @@ export function monthlyRent(s: GameState, expanded = s.office.expanded) {
 }
 
 export function monthlyExpenses(s: GameState, expanded = s.office.expanded) {
-  const salaries = s.employees.reduce((a, e) => a + e.salary, 0)
+  const salaries = s.employees.filter(e => e.employmentStatus === 'active').reduce((a, e) => a + e.salary, 0)
   return salaries + rate(salaries, balance.finance.personnelCostBps) + balance.finance.overhead +
     monthlyRent(s, expanded) +
     s.equipment.reduce((a, e) => a + balance.equipment[e.type].maintenance, 0)
 }
 
 export function payMonthly(s: GameState, day: number) {
+  const active = s.employees.filter(e => e.employmentStatus === 'active')
+  const salaries = active.reduce((total, e) => total + e.salary, 0)
   function charge(kind: 'payroll' | 'rent' | 'personnelCost' | 'overhead' | 'maintenance',
     amount: number, sourceId = s.office.id) {
     if (amount) post(s, { kind, amount, sourceId, day, transactionKey: [kind, sourceId, gameMonth(day)].join(':') })
   }
-  for (const e of s.employees) charge('payroll', e.salary, e.id)
-  charge('personnelCost', rate(s.employees.reduce((a, e) => a + e.salary, 0), balance.finance.personnelCostBps))
+  for (const e of active) charge('payroll', e.salary, e.id)
+  charge('personnelCost', rate(salaries, balance.finance.personnelCostBps))
   charge('rent', monthlyRent(s))
   charge('overhead', balance.finance.overhead)
   for (const e of s.equipment) charge('maintenance', balance.equipment[e.type].maintenance, e.id)
-  if (day > 0 && day % balance.time.daysPerYear === 0 && s.employees.length) {
+  if (day > 0 && day % balance.time.daysPerYear === 0 && active.length) {
     const policy = bonusPolicies[s.annualBonusPolicy]
-    const amount = Math.max(1, rate(s.employees.reduce((a, e) => a + e.salary, 0), policy.bps))
+    const amount = Math.max(1, rate(salaries, policy.bps))
     if (post(s, { kind: 'annualBonus', amount, day, sourceId: s.annualBonusPolicy,
       transactionKey: 'annual_bonus_y' + gameYear(day) })) {
       s.lastBonusPolicy = s.annualBonusPolicy
-      for (const e of s.employees) e.morale = clamp(e.morale + policy.morale)
+      for (const e of active) e.morale = clamp(e.morale + policy.morale)
     }
   }
 }

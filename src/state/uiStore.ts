@@ -8,6 +8,7 @@ type UI = {
   activeFloor: Floor
   officeTab: 'equipment' | 'decor' | 'expand'
   panel: Panel
+  selectedClientId: string | null
   selectedEmployeeId: string | null
   selectedDepartment: Department | null
   propId: string | null
@@ -23,6 +24,7 @@ export const useUI = create<UI>(() => ({
   activeFloor: 1,
   officeTab: 'equipment',
   panel: 'office',
+  selectedClientId: null,
   selectedEmployeeId: null,
   selectedDepartment: null,
   propId: null,
@@ -41,7 +43,7 @@ export function navigate(
   equipment = false,
   officeTab: UI['officeTab'] = 'equipment',
 ) {
-  useUI.setState({ panel, officeTab, propId: null, selectedEmployeeId, selectedDepartment, equipment })
+  useUI.setState({ panel, selectedClientId: null, officeTab, propId: null, selectedEmployeeId, selectedDepartment, equipment })
 }
 let timer: ReturnType<typeof setTimeout>
 export function notify(toast: () => string) {

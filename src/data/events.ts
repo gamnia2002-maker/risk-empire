@@ -1,6 +1,6 @@
 import type { Department, EventEffect, EventTemplateId } from '../engine/types'
 
-export type Trigger = 'fab' | 'largeRenewal' | 'audit' | 'semiconductor' | 'logistics' | 'renewables' | 'manufacturing' | 'proposal' |
+export type Trigger = 'burnout' | 'reassignment' | 'fab' | 'largeRenewal' | 'audit' | 'semiconductor' | 'logistics' | 'renewables' | 'manufacturing' | 'proposal' |
   'renewal' | 'beforeExpiry' | 'serviceBacklog' | 'loyal' | 'placement' | 'riskReview' | 'riStaff' |
   'cargo' | 'fire' | 'solar' | 'marine' | 'claim' | 'riOverload' | 'claimBacklog' | 'jointWin' |
   'overworked' | 'documents' | 'raise' | 'poaching' | 'retention' | 'headOffer' | 'yearEnd' | 'multiFloor' | 'crowded'
@@ -26,6 +26,12 @@ function define(name: string, trigger: Trigger, A: Choice, B: Choice,
 
 // PP uses percentage points. Money is NT$, salary and commission changes are relative basis points.
 export const events: Record<EventTemplateId, Template> = {
+  firefighter_burnout_complaint: {
+    name: '代理工作負擔過重', trigger: 'burnout', source: 'management', major: false,
+    options: { A: option('安排休假'), B: option('重新分配工作'), C: option('發放即時獎金') },
+  },
+  resigned_client_reassignment: define('原負責人離職', 'reassignment',
+    option('指派建議人選'), option('另選負責人'), 'management'),
   E01: define('半導體新廠商機', 'semiconductor',
     option('投入專案資源', ['CASH', -50000, -30000], work('CE', 30), ['PP', 10]), option('一般提案', ['PP', -3])),
   E02: define('物流企業比價', 'logistics',
@@ -127,3 +133,9 @@ export const events: Record<EventTemplateId, Template> = {
   E42: define('座位已滿，擴建前如何接待客戶？', 'crowded',
     option('短租會議室', ['CASH', -8000], ['REP', 1]), option('分時接待', ['FAT', 3]), 'management'),
 }
+
+export const officeActivityTypes = [
+  'deal', 'claim', 'call', 'absence', 'client_owner_absent_call', 'coworker_auto_covered',
+  'multi_staff_absent_alert', 'firefighter_burnout_complaint', 'owner_returned_handover',
+  'resigned_client_reassignment', 'paid_leave', 'raise', 'bonus',
+] as const

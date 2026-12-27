@@ -1,3 +1,5 @@
+import { grantPaidLeave, grantSpotRaiseOrBonus, reassignClientOwner } from '../commands'
+import { present } from '../tasks/delegation'
 import { events } from '../../data/events'
 import { balance as b } from '../../data/balance'
 import type { EventEffect, EventOptionId, GameState, Task } from '../types'
@@ -14,7 +16,7 @@ function delay(task: Task, day: number, days: number) {
   }
 }
 
-export function resolveEvent(s: GameState, id: string, option: EventOptionId) {
+export function resolveEvent(s: GameState, id: string, option: EventOptionId, employeeId?: string) {
   const queue = s.events
   const event = queue.pending.find(e => e.eventInstanceId === id)
   check(event && event.status === 'pending' && !queue.history.some(e => e.eventInstanceId === id), 'Invalid decision')
@@ -25,6 +27,25 @@ export function resolveEvent(s: GameState, id: string, option: EventOptionId) {
   const day = s.gameDay
   const client = s.clients.find(c => c.id === event.targetClientId)
   const task = s.tasks.find(t => t.id === event.targetTaskIds[0])
+  if (event.templateId === 'firefighter_burnout_complaint') {
+    const e = s.employees.find(x => x.id === event.targetEmployeeIds[0])!
+    if (option === 'A' && present(e)) grantPaidLeave(s, e.id)
+    else if (option === 'C') {
+      const before = s.company.cash
+      grantSpotRaiseOrBonus(s, e.id, 'bonus')
+      effects.push({ code: 'CASH', delta: s.company.cash - before })
+    }
+    else {
+      e.delegationPressure = clamp(e.delegationPressure - 20)
+      for (const c of s.clients) if (c.backupOwnerId === e.id) c.backupOwnerId = null
+    }
+  }
+  if (event.templateId === 'resigned_client_reassignment' && client?.status === 'active' && !client.primaryOwnerId) {
+    const team = s.employees.filter(e => present(e) && e.department === 'CE')
+    const recommended = team.find(e => e.id === client.backupOwnerId) ?? team[0]
+    const chosen = option === 'A' ? recommended?.id : employeeId
+    if (chosen) reassignClientOwner(s, client.id, chosen)
+  }
   let consulting: Task | undefined
   for (const [code, min, max = min, target] of template.options[option]!.effects) {
     const delta = min === max ? min : min + Math.floor(rng.next() * (1 + max - min))

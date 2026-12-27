@@ -16,6 +16,8 @@ function matches(s: GameState, id: EventTemplateId, { task: t, client: c, employ
   const open = t && !('closedDay' in t)
   const trigger = events[id].trigger
   switch (trigger) {
+    case 'burnout': return e && e.delegationPressure >= 70 && e.attendanceStatus === 'present'
+    case 'reassignment': return c?.status === 'active' && !c.primaryOwnerId
     case 'semiconductor': case 'logistics': case 'renewables': case 'manufacturing':
       return open && t.type === 'acquisition' && c?.industry === trigger &&
         (trigger !== 'semiconductor' || s.company.reputation >= rules.semiconductorReputation) &&
@@ -54,17 +56,17 @@ function matches(s: GameState, id: EventTemplateId, { task: t, client: c, employ
     case 'headOffer': return e?.isDepartmentHead
     case 'yearEnd': return e && s.gameDay % b.time.daysPerYear > b.time.daysPerYear - b.time.daysPerMonth
     case 'multiFloor': return e && s.office.expanded
-    case 'crowded': return e && s.employees.length === s.office.headcountCap
+    case 'crowded': return e && s.employees.filter(e => e.employmentStatus === 'active').length === s.office.headcountCap
     case 'raise': return e && eligibleRaise(e)
   }
 }
 
 function targetFor(s: GameState, id: EventTemplateId, tasks: Task[]): Target | undefined {
-  if (id === 'E09') {
+  if (id === 'E09' || id === 'resigned_client_reassignment') {
     const client = s.clients.find(client => matches(s, id, { client }))
     return client && { client }
   }
-  if (['riStaff', 'riOverload', 'overworked', 'raise', 'poaching', 'retention', 'headOffer',
+  if (['burnout', 'riStaff', 'riOverload', 'overworked', 'raise', 'poaching', 'retention', 'headOffer',
     'yearEnd', 'multiFloor', 'crowded'].includes(events[id].trigger)) {
     const employee = s.employees.find(employee => matches(s, id, { employee }))
     return employee && { employee }
@@ -95,10 +97,12 @@ export function triggerEvent(s: GameState, id: EventTemplateId, target = targetF
   const { source, major } = events[id]
   const queue = s.events
   if (!target || !matches(s, id, target)) return
-  if (!major && (!intervalReady(s) || queue.pending.length >= rules.pendingLimit ||
+  if (!major && id !== 'resigned_client_reassignment' && (!intervalReady(s) || queue.pending.length >= rules.pendingLimit ||
     (queue.cooldownUntil[id] ?? 0) > s.gameDay)) return
   const { task, employee, client } = target
   const caseId = task?.caseId ?? null
+  if (id === 'resigned_client_reassignment' && [...queue.pending, ...queue.priorityQueue].some(e =>
+    e.templateId === id && e.targetClientId === client?.id)) return
   if (caseId && [...queue.pending, ...queue.priorityQueue, ...queue.history].some(e =>
     e.caseId === caseId && (e.templateId === id || major && e.major))) return
   const queued = queue.pending.length >= rules.pendingLimit
@@ -139,7 +143,7 @@ export function evaluateEvents(s: GameState, changes: Task[], next: () => number
   const candidates: { id: EventTemplateId; target: Target; weight: number }[] = []
   for (const id of ids) {
     const spec = events[id]
-    if (spec.major || (s.events.cooldownUntil[id] ?? 0) > s.gameDay) continue
+    if (spec.trigger === 'burnout' || spec.trigger === 'reassignment' || spec.major || (s.events.cooldownUntil[id] ?? 0) > s.gameDay) continue
     if (spec.source === 'management' && !management) continue
     const target = targetFor(s, id, spec.source === 'management' ? s.tasks :
       id === 'E18' ? changes.filter(t => t.createdDay < s.gameDay) : changes)

@@ -21,7 +21,8 @@ export function getYearToDateReview(s: GameState): AnnualReviewSnapshot {
   }
   const kpi = () => ({ headcount: 0, completedTasks: 0 })
   const departmentKpis = { CE: kpi(), RI: kpi(), Operation: kpi(), Claim: kpi() }
-  for (const e of s.employees) departmentKpis[e.department].headcount++
+  const active = s.employees.filter(e => e.employmentStatus === 'active')
+  for (const e of active) departmentKpis[e.department].headcount++
   for (const t of s.tasks) if (t.status === 'completed' && gameYear(t.closedDay) === year)
     departmentKpis[t.department].completedTasks++
   const byTerm = new Map(s.policies.map(p => [p.clientId + ':' + p.term, p]))
@@ -38,7 +39,7 @@ export function getYearToDateReview(s: GameState): AnnualReviewSnapshot {
   return { year, reputation: s.company.reputation, revenue, expenses, netProfit: revenue - expenses,
     renewalRate: decisions ? renewed / decisions : 0,
     conversionRate: leads.length ? leads.filter(o => o.status === 'won').length / leads.length : 0,
-    headcount: s.employees.length, companyLevel: s.progression.level,
+    headcount: active.length, companyLevel: s.progression.level,
     activeClients: s.clients.filter(c => c.status === 'active').length, cashEnd: s.company.cash, departmentKpis }
 }
 

@@ -1,3 +1,5 @@
+import { attendanceDefaults } from './attendance'
+import { releaseEmployee } from '../tasks/delegation'
 import { balance as b } from '../../data/balance'
 import { candidatePool as pool, givenNames, surnames } from '../../data/employees'
 import type { Attribute, Department, GameState, Trait } from '../types'
@@ -5,12 +7,11 @@ import { training, supports } from '../brokerage'
 import { attributes } from './attributes'
 import { modifier } from './traits'
 import { check, purchase, rate } from '../economy/ledger'
-import { transition } from '../tasks/taskMachine'
 import { freeSeat } from '../progression/floors'
 
 export { freeSeat }
 
-export const newHire = { rank: 'assistant' as const, experience: 0, isDepartmentHead: false,
+export const newHire = { ...attendanceDefaults, rank: 'assistant' as const, experience: 0, isDepartmentHead: false,
   fatigue: b.initial.fatigue, morale: b.initial.morale, exp: 0, growthThisMonth: 0,
   forcedRestDay: null, floorId: 1 }
 
@@ -45,6 +46,8 @@ export function reassignOrFire(s: GameState, id: string, department?: Department
     check(!s.equipment.some(i => 'employeeId' in i && i.employeeId === id), 'Reassign workstation first')
     check(![...s.events.pending, ...s.events.priorityQueue].some(event =>
       event.targetEmployeeIds.includes(id)), 'Pending employee decision')
+    Object.assign(e, { employmentStatus: 'resigned', resignedDay: s.gameDay, seatId: '', floorId: 0, isDepartmentHead: false })
+    s.resignedEmployees.push(e)
     s.employees = s.employees.filter(x => x !== e)
   } else {
     if (department === e.department) return
@@ -52,8 +55,8 @@ export function reassignOrFire(s: GameState, id: string, department?: Department
     e.department = department
     if (!supports(department, e.specialty)) Object.assign(e, training(e.attributes, department))
   }
+  releaseEmployee(s, e, true)
   for (const c of s.clients) if (c.taskForce.includes(id)) {
     c.taskForce = c.taskForce.length === 2 ? [] : c.taskForce.filter(member => member !== id)
   }
-  for (const t of s.tasks) if (t.assignedEmployeeIds.includes(id)) transition(t, { status: 'queued' })
 }

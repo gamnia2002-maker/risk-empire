@@ -1,3 +1,5 @@
+import { capable } from '../engine/tasks/delegation'
+import { officeActivityTypes } from '../data/events'
 import { achievements } from '../data/achievements'
 import { gameMonth } from '../engine/clock'
 import { evaluateCompanyLevel } from '../engine/employees/career'
@@ -60,6 +62,11 @@ const task = variant('status', {
   type: text, priority, createdDay: nat, sequence: pos, dueDay: nat, complexity: between(...b.complexity),
   requiredWU: x => finite(x) && Number(x) > 0, completedWU: between(0,max),
   contributions: list(shape({ employeeId: text, wu: between(0.01,b.staff.maxWU), quality: score })),
+  serviceCall: x => x === undefined || bool(x),
+  returnToOwner: x => x === undefined || bool(x),
+  delegateId: x => x === undefined || text(x),
+  delegationK: x => x === undefined || between(0.55,1)(x),
+  delegationEffectsApplied: x => x === undefined || bool(x),
   assignedEmployeeIds: ids, qualityModifier: finite, successModifier: between(-1,1),
   agreedFee: x => x === undefined || nat(x),
   revenueBps: x => x === undefined || bps(x),
@@ -75,7 +82,20 @@ const bonus = one(...Object.keys(bonusPolicies))
 const floorNumber = one(1,2,3,4)
 const money = between(-max, max, true)
 const decidedDay: Rule = x => x === undefined || nat(x)
+const employee = {
+  ...candidate, rank: one(...ranks.map(r => r.id)), experience: between(0,max), isDepartmentHead: bool,
+  department, hiredDay: nat, fatigue: score, morale: score, exp: between(0,max),
+  attendanceStatus: one('present','on_leave','sick_leave','forced_rest'), absenceStartDay: nullable(nat),
+  absenceEndDay: nullable(nat), salarySatisfaction: score, delegationPressure: score,
+  delegationExperience: between(0,15,true), lastDelegationDay: nullable(nat),
+  growthThisMonth: between(0,b.staff.monthlyGrowthCap,true), forcedRestDay: nullable(nat),
+}
 const schema = shape({
+  recentOfficeActivities: list(shape({ type: one(...officeActivityTypes), targetId: text, day: nat,
+    params: x => record(x) && Object.values(x).every(text) })),
+  pendingServiceRequests: list(shape({ clientId: text, taskId: text, createdDay: nat })),
+  resignedEmployees: list(shape({ ...employee, employmentStatus: one('resigned'), resignedDay: nat,
+    floorId: one(0), seatId: one('') })),
   reviewLedgerStart: nat, taskForceWins: nat, zeroBacklogStreakDays: nat,
   achievements: list(shape({ id: one(...Object.keys(achievements)), unlockedDay: pos, unlockedMonth: pos })),
   annualReviews: list(shape({ year: pos, reputation: x => x === undefined || score(x), revenue: money, expenses: money, netProfit: money,
@@ -91,9 +111,11 @@ const schema = shape({
   departmentPriorities: shape(Object.fromEntries(departments.map(d => [d, priority]))),
   candidates: list(shape(candidate)),
   annualBonusPolicy: bonus, lastBonusPolicy: nullable(bonus),
-  employees: list(shape({ ...candidate, rank: one(...ranks.map(r => r.id)), experience: between(0,max), isDepartmentHead: bool, department, hiredDay: nat, fatigue: score, morale: score, exp: between(0,max),
-    growthThisMonth: between(0,b.staff.monthlyGrowthCap,true), forcedRestDay: nullable(nat), floorId: pos, seatId: text })),
+  employees: list(shape({ ...employee, employmentStatus: one('active'), resignedDay: one(null), floorId: pos, seatId: text })),
   clients: list(shape({ id: text, name: text, industry, size: one(...Object.keys(b.sizes)), trust: score,
+    companyNameZh: text, companyNameEn: text, shortNameZh: text, shortNameEn: text, nameGenerationVersion: pos,
+    primaryOwnerId: nullable(text), backupOwnerId: nullable(text), activeDelegateId: nullable(text),
+    handoverStatus: one('normal','delegated','pendingHandover','needsOwner'), monthlyDelegationTrustPenalty: between(0,10,true),
     taskForce: ids, renewalStrategy: nullable(one(...Object.keys(renewalLabels))),
     riNegotiation: nullable(one(...Object.keys(negotiationLabels))),
     activePolicyIds: ids, status: one('prospect','active','lost') })),
@@ -113,7 +135,7 @@ const schema = shape({
       resolvedEffects: list(effect), resolvedDay: nat })),
     cooldownUntil: x => record(x) && Object.entries(x).every(([k,v]) => template(k) && nat(v)) }),
   ledger: list(variant('kind', { transactionKey: text, day: nat, amount: pos }, {
-    revenue: ar, collection: ar, writeOff: ar, payroll: expense, personnelCost: expense, rent: expense,
+    revenue: ar, collection: ar, writeOff: ar, spotBonus: expense, payroll: expense, personnelCost: expense, rent: expense,
     overhead: expense, maintenance: expense, recruitment: expense, equipment: expense, expansion: expense,
     floorExpansion: expense, decor: expense, annualBonus: expense,
     eventExpense: expense, eventIncome: expense, reversal: { reversesKey: text },
@@ -142,7 +164,7 @@ function references(s: SavePayload) {
   const events = [...s.events.pending, ...s.events.priorityQueue, ...s.events.history]
   unique(events.map(e => e.eventInstanceId))
   unique(s.processedCommandIds)
-  for (const table of [[...s.employees,...s.candidates], s.clients,s.opportunities,s.policies,s.placements,s.tasks,s.equipment,s.office.floors])
+  for (const table of [[...s.employees,...s.resignedEmployees,...s.candidates], s.clients,s.opportunities,s.policies,s.placements,s.tasks,s.equipment,s.office.floors])
     unique(table.map(x => x.id))
   const floor = s.office.floors[0]
   const capacity = s.office.expanded ? b.office.expandedSeats : b.office.seats
@@ -158,7 +180,7 @@ function references(s: SavePayload) {
   unique(s.employees.map(e => e.seatId))
   check(floor.departments.length === departments.length, 'Missing department')
   const staff = new Map(s.employees.map(e => [e.id,e]))
-  const knownEmployee = (id: string) => staff.has(id) || b.initial.employees.some(e => e.id === id) ||
+  const knownEmployee = (id: string) => staff.has(id) || s.resignedEmployees.some(e => e.id === id) || b.initial.employees.some(e => e.id === id) ||
     (/^candidate-[1-9]\d*$/.test(id) && Number(id.slice(10)) < s.nextSequence && !s.candidates.some(c => c.id === id))
   for (const e of staff.values()) check(e.hiredDay <= day && s.office.floors[e.floorId - 1]?.seatIds.includes(e.seatId) &&
     floor.departments.includes(e.department) && (e.forcedRestDay === null || e.forcedRestDay > day), 'Invalid employee')
@@ -201,7 +223,7 @@ function references(s: SavePayload) {
       t.contributions.every(c => knownEmployee(c.employeeId) && roundWU(c.wu) === c.wu) &&
       (t.status === 'completed' || t.status === 'cancelled' || t.completedWU < t.requiredWU) &&
       t.completedWU <= t.requiredWU && roundWU(t.contributions.reduce((sum,c) => sum + c.wu,0)) === t.completedWU &&
-      t.assignedEmployeeIds.every(id => staff.get(id)?.department === t.department) &&
+      t.assignedEmployeeIds.every(id => staff.has(id) && capable(staff.get(id)!, t)) &&
       (t.status === 'inProgress') === !!t.assignedEmployeeIds.length &&
       (t.status !== 'completed' || t.completedWU === t.requiredWU) &&
       (!('closedDay' in t) || (t.closedDay >= t.createdDay && t.closedDay <= day)), 'Invalid task')
@@ -213,8 +235,9 @@ function references(s: SavePayload) {
     unique(e.targetDepartmentIds)
     if (e.status === 'resolved') for (const effect of e.resolvedEffects) {
       if (effect.code === 'CASH' && effect.delta) check(s.ledger.some(entry =>
-        (entry.kind === 'eventIncome' || entry.kind === 'eventExpense') && entry.sourceId === e.eventInstanceId &&
-        entry.amount === Math.abs(effect.delta)), 'Missing event payment')
+        entry.amount === Math.abs(effect.delta) && ((entry.kind === 'eventIncome' || entry.kind === 'eventExpense') &&
+          entry.sourceId === e.eventInstanceId || entry.kind === 'spotBonus' && e.templateId === 'firefighter_burnout_complaint' &&
+          entry.sourceId === e.targetEmployeeIds[0] && entry.day === e.resolvedDay)), 'Missing event payment')
       if ('targetId' in effect) {
         const id = effect.targetId
         const ok = effect.code === 'TR' ? client.has(id) :

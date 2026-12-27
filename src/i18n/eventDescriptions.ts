@@ -2,6 +2,8 @@ import type { EventTemplateId } from '../engine/types'
 import { copy } from './index'
 
 const descriptions: Record<EventTemplateId, [string, string]> = {
+  firefighter_burnout_complaint: ['同仁長期代理其他案件，已感到不堪負荷。', 'An employee needs relief after repeated coverage assignments.'],
+  resigned_client_reassignment: ['客戶的負責人已離職，請安排交接。', 'The account owner has left. Choose a successor.'],
   E01: [
     '新廠需要投保，專案預算能提高成交機會。',
     'A new plant needs coverage. A dedicated budget could improve your odds.',

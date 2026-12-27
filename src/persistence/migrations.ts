@@ -1,3 +1,5 @@
+import { clientDefaults, reservedNames } from '../engine/clients/nameGenerator'
+import { attendanceDefaults } from '../engine/employees/attendance'
 import { floors } from '../data/office'
 import { employees } from '../data/employees'
 import { training } from '../engine/brokerage'
@@ -15,9 +17,26 @@ function upgradeV3(input: object) {
 export function migrate(input: unknown): unknown {
   if (!input || typeof input !== 'object' || !('schemaVersion' in input)) throw new Error('Missing schema')
   if (input.schemaVersion === SCHEMA_VERSION) return input
+  const old = upgradeLegacy(input) as GameState & { saveId: string }
+  const employees = old.employees.map(e => ({ ...attendanceDefaults, ...e }))
+  const used = reservedNames(old.clients.filter(c => c.nameGenerationVersion))
+  const clients = old.clients.map(c => {
+    if (c.nameGenerationVersion) return c
+    const fields = clientDefaults({ ...old, employees }, c.id, c.industry, old.saveId, used)
+    const assigned = old.tasks.find(t => t.clientId === c.id && t.department === 'CE' && t.status === 'inProgress')
+    fields.primaryOwnerId = assigned?.assignedEmployeeIds[0] ?? fields.primaryOwnerId
+    return { ...c, ...fields }
+  })
+  return { ...old, employees, clients, schemaVersion: SCHEMA_VERSION, resignedEmployees: old.resignedEmployees ?? [],
+    pendingServiceRequests: old.pendingServiceRequests ?? [], recentOfficeActivities: old.recentOfficeActivities ?? [] }
+}
+
+function upgradeLegacy(input: object & { schemaVersion: unknown }): unknown {
+  if (input.schemaVersion === 4) return input
   if (input.schemaVersion === 0 && Object.keys(input).length === 4 &&
     'saveId' in input && 'revision' in input && 'gameVersion' in input)
     return { ...createInitialState(1), ...input, schemaVersion: SCHEMA_VERSION }
+  if (input.schemaVersion === 0 && 'office' in input) return { ...createInitialState(1), ...input }
   if (input.schemaVersion === 3) return upgradeV3(input)
   if (input.schemaVersion !== 1 && input.schemaVersion !== 2) throw new Error('Unsupported save schema')
   // 舊版擴建將座位編到第 16 號，搬移座位時保留設備格位與原交易鍵。

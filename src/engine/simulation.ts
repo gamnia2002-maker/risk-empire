@@ -1,3 +1,7 @@
+import { clientDefaults } from './clients/nameGenerator'
+import { beginAttendance, finishAttendance } from './employees/attendance'
+import { refreshCoverage } from './tasks/delegation'
+import { grantPaidLeave, grantSpotRaiseOrBonus, assignBackupContact, reassignClientOwner } from './commands'
 import { balance as b } from '../data/balance'
 import { bonusPolicies } from '../data/career'
 import { promote, appoint, evaluateCompanyLevel } from './employees/career'
@@ -35,6 +39,7 @@ export function createInitialState(seed: number, options: GameOptions = {}): Gam
   const rng = createRng(seed)
   const seatIds = floorSeats(1)
   const s: GameState = {
+    resignedEmployees: [], pendingServiceRequests: [], recentOfficeActivities: [],
     initialSeed: seed, rngState: seed, gameDay: 0, nextSequence: 1, speed: 1, resumeSpeed: 1,
     achievements: [], annualReviews: [], reviewLedgerStart: 0, zeroBacklogStreakDays: 0, taskForceWins: 0,
     company: { name: options.companyName?.trim() || '風險帝國', difficulty,
@@ -56,7 +61,7 @@ export function createInitialState(seed: number, options: GameOptions = {}): Gam
   for (const { id, industry, size, trust, renewalInDays, commissionStatus } of initial.clients) {
     const policyId = 'P' + id.slice(1)
     const data = b.industries[industry]
-    s.clients.push({ taskForce: [], renewalStrategy: null, riNegotiation: null, id, name: id, industry, size, trust, status: 'active', activePolicyIds: [policyId] })
+    s.clients.push({ taskForce: [], renewalStrategy: null, riNegotiation: null, id, ...clientDefaults(s, id, industry), industry, size, trust, status: 'active', activePolicyIds: [policyId] })
     s.policies.push({ id: policyId, clientId: id, lines: [...data.lines], term: 1, premium: data.premium,
       commissionBps: data.commissionBps, startDay: renewalInDays - time.daysPerYear, expiryDay: renewalInDays,
       status: 'active', clientConfirmed: true, insurerConfirmed: true, operationConfirmed: true,
@@ -73,6 +78,10 @@ function command(s: GameState, cmd: GameCommand) {
   if ('department' in cmd) check(floor.departments.includes(cmd.department), 'Unknown department')
   const paused = s.events.pending.some(e => e.major)
   switch (cmd.type) {
+    case 'grantPaidLeave': grantPaidLeave(s, cmd.employeeId); break
+    case 'grantSpotRaiseOrBonus': grantSpotRaiseOrBonus(s, cmd.employeeId, cmd.mode); break
+    case 'assignBackupContact': assignBackupContact(s, cmd.clientId, cmd.employeeId); break
+    case 'reassignClientOwner': reassignClientOwner(s, cmd.clientId, cmd.employeeId); break
     case 'EXPAND_FLOOR': expandFloor(s, cmd.floor); break
     case 'ASSIGN_EMPLOYEE_FLOOR': assignFloor(s, cmd.employeeId, cmd.floor); break
     case 'PURCHASE_DECOR': purchaseDecor(s, cmd.decorId, cmd.floor); break
@@ -110,7 +119,7 @@ function command(s: GameState, cmd: GameCommand) {
     case 'buyEquipment': buyEquipment(s, cmd.floorId, cmd.installation, cmd.commandId); break
     case 'assignWorkstation': assignWorkstation(s, cmd.equipmentId, cmd.employeeId); break
     case 'expandOffice': expandOffice(s, cmd.floorId); break
-    case 'resolveEvent': resolveEvent(s, cmd.eventInstanceId, cmd.optionId); break
+    case 'resolveEvent': resolveEvent(s, cmd.eventInstanceId, cmd.optionId, cmd.employeeId); break
     default: throw new Error('Unknown command')
   }
   s.progression.level = evaluateCompanyLevel(s).level
@@ -156,6 +165,7 @@ function generateWork(s: GameState, next: () => number) {
 
 function advance(s: GameState) {
   const day = ++s.gameDay
+  beginAttendance(s)
   collectDue(s, day)
   if (!(day % time.daysPerMonth)) payMonthly(s, day)
   // Unattended ordinary decisions use the lower-intervention choice before the next work cycle.
@@ -180,6 +190,8 @@ function advance(s: GameState) {
   settleRenewals(s, rng.next)
   if ((day - 1) % time.daysPerMonth === 0) for (const e of s.employees) e.growthThisMonth = 0
   updateStaff(s, plan, day)
+  refreshCoverage(s)
+  finishAttendance(s)
   const changes = s.tasks.slice(start).concat(done.filter(t => t.type === 'confirmation' && !!t.placementId))
   changes.push(...continuingClaims.filter(t => t.status === 'inProgress'))
   evaluateEvents(s, changes, rng.next)

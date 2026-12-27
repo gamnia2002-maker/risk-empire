@@ -17,12 +17,12 @@ export function expandOffice(s: GameState, floorId: number) {
 export function updateUnlocks(s: GameState) {
   const progress = s.progression
   progress.level = evaluateCompanyLevel(s).level
-  if (!progress.expansionUnlocked && s.employees.length >= level2.employees &&
+  if (!progress.expansionUnlocked && s.employees.filter(e => e.employmentStatus === 'active').length >= level2.employees &&
     s.company.reputation >= level2.reputation && canAfford(s)) {
     progress.expansionUnlocked = true
   }
   const since = s.gameDay - level3.positiveCumulativeProfitMonths * b.time.daysPerMonth
-  if (since >= 0 && progress.expansionUnlocked && !progress.specializationAchievement && s.employees.length >= level3.employees &&
+  if (since >= 0 && progress.expansionUnlocked && !progress.specializationAchievement && s.employees.filter(e => e.employmentStatus === 'active').length >= level3.employees &&
     s.company.reputation >= level3.reputation && profitSince(s, since) > 0) {
     progress.specializationAchievement = true
   }

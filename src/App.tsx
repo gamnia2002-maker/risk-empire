@@ -1,4 +1,5 @@
-import { saveLabels } from './i18n/zh-TW'
+import { OfficePulse } from './ui/OfficePulse'
+import { saveLabels, saveErrors } from './i18n/zh-TW'
 import { Language, Guide } from './ui/Guide'
 import type { Difficulty } from './engine/types'
 import { useEffect, useState, useRef, type ComponentRef } from 'react'
@@ -53,7 +54,7 @@ function Crest() {
   )
 }
 function Welcome() {
-  const { game: s, revision, status } = useGame()
+  const { game: s, revision, status, lastSaveErrorKind } = useGame()
   const [fresh, reset] = useState(useUI.getState().newCompany)
   const [name, rename] = useState<string>()
   const [difficulty, choose] = useState<Difficulty>('standard')
@@ -74,7 +75,7 @@ function Welcome() {
       </div>
       {status === 'loadFailed' ? (
         <>
-          <p>{tr('無法開啟存檔。請關閉其他遊戲分頁，確認瀏覽器允許儲存資料後再試。')}</p>
+          <p>{tr(saveErrors[lastSaveErrorKind ?? 'unknown'])}</p>
           <button onClick={() => location.reload()}>{tr('重新載入')}</button>
         </>
       ) : status === 'loading' ? (
@@ -187,7 +188,7 @@ const nav = () =>
     ['settings', tr('設定'), Settings2],
   ] as const
 function Shell() {
-  const { game: s, status } = useGame()
+  const { game: s, status, lastSaveErrorKind } = useGame()
   const { panel, activeFloor } = useUI()
   const level = evaluateCompanyLevel(s)
   const pending = s.events.pending
@@ -319,7 +320,7 @@ function Shell() {
       {(s.company.status !== 'operating' || status === 'loadFailed') && (
         <div className="warning">
           {status === 'loadFailed'
-            ? tr('存檔連線中斷，請重新載入')
+            ? tr(saveErrors[lastSaveErrorKind ?? 'unknown'])
             : s.company.status === 'crisis'
               ? tr('現金不足，請留意資金周轉')
               : tr('公司已破產，請至設定重新開始')}
@@ -397,6 +398,7 @@ export default function App() {
           selectEmployee={(id) => navigate('office', id)}
           selectDepartment={(d) => navigate('office', null, d)}
         />
+        {!welcome && !guiding && !propId && !decision && !toast && panel === "office" && !selectedEmployeeId && !selectedDepartment && <OfficePulse game={game} />}
         {!welcome && (
           <>
             <button

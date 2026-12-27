@@ -1,20 +1,20 @@
 import { balance as b } from '../../data/balance'
 import { synergy } from '../brokerage'
-import { industryNames } from '../../data/industries'
+import { clientDefaults, reservedNames } from './nameGenerator'
 import type { GameState, Industry, Opportunity, Task } from '../types'
 import { clamp } from '../employees/attributes'
 import { contributors } from '../employees/traits'
 import { enqueue, transition } from '../tasks/taskMachine'
 import { complexity } from './policies'
 
-export function addOpportunity(s: GameState, industry: Industry, next: () => number) {
+export function addOpportunity(s: GameState, industry: Industry, next: () => number, used = reservedNames(s.clients)) {
   const { small, medium, large } = b.sizes
   const big = s.gameDay > b.opportunities.earlyMonths * b.time.daysPerMonth &&
     s.company.reputation >= b.market.largeMinReputation
   const roll = next() * (small.weight + medium.weight + (big ? large.weight : 0))
   const size = roll < small.weight ? 'small' : roll < small.weight + medium.weight ? 'medium' : 'large'
   const id = 'prospect-' + s.nextSequence++
-  s.clients.push({ taskForce: [], renewalStrategy: null, riNegotiation: null, id, name: industryNames[industry] + s.nextSequence, industry, size, trust: 50,
+  s.clients.push({ taskForce: [], renewalStrategy: null, riNegotiation: null, id, ...clientDefaults(s, id, industry, s.initialSeed, used), industry, size, trust: 50,
     activePolicyIds: [], status: 'prospect' })
   const rules = b.opportunities
   const remainingDays = s.gameDay === 0 ? rules.initialRemainingDays : rules.lifetimeDays
@@ -44,9 +44,10 @@ export function generateOpportunities(s: GameState, next: () => number) {
   if ((day - 1) % b.time.daysPerMonth === 0) {
     const rules = b.opportunities
     const count = day === 1 ? rules.firstMonthCount : clamp(Math.round(rules.base + s.company.reputation * rules.perReputation +
-      s.employees.filter(e => e.department === 'CE').length * rules.perCE), rules.min, rules.max)
+      s.employees.filter(e => e.employmentStatus === 'active' && e.department === 'CE').length * rules.perCE), rules.min, rules.max)
+    const used = reservedNames(s.clients)
     const pool = b.initial.opportunityIndustries
-    for (let i = 0; i < count; i++) addOpportunity(s, pool[Math.floor(next() * pool.length)]!, next)
+    for (let i = 0; i < count; i++) addOpportunity(s, pool[Math.floor(next() * pool.length)]!, next, used)
   }
   for (const o of s.opportunities) {
     if (o.status !== 'open') continue

@@ -1,3 +1,4 @@
+import { activity } from '../events/activity'
 import { balance as b } from '../../data/balance'
 import type { Client, GameState, Policy, Task } from '../types'
 import { enqueue, taskQuality } from '../tasks/taskMachine'
@@ -14,6 +15,7 @@ export function accident(s: GameState, c: Client, p: Policy) {
   const roll = createRng((key + Math.imul(s.gameDay, 0x9e3779b9)) >>> 0).next()
   const daily = 1 - (1 - info.annualAccident) ** (1 / b.time.daysPerYear)
   if (roll >= daily) return
+  activity(s, 'claim', c.id)
   const major = roll < daily * info.majorShare
   const task = enqueue(s, 'Claim', major ? 'majorClaim' : 'ordinaryClaim', c.id, major ? 0 : 2, s.gameDay,
     s.gameDay + (major ? b.claims.majorDays : b.claims.ordinaryDays), complexity(c), p.id)

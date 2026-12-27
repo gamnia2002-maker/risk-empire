@@ -1,5 +1,6 @@
+import { saveErrorKind, type SaveErrorKind } from '../persistence/errors'
 import { tr, locale, loadLocale, useLocale } from '../i18n'
-import { errors, messages } from '../i18n/zh-TW'
+import { errors, messages, saveErrors } from '../i18n/zh-TW'
 import type { Floor, DecorId } from '../data/office'
 import type { BonusPolicy } from '../data/career'
 import { create } from 'zustand'
@@ -25,6 +26,8 @@ type Store = {
   saveId: string
   revision: number
   status: 'loading' | 'unsaved' | 'saving' | 'saved' | 'saveFailed' | 'loadFailed'
+  dirty: boolean
+  lastSaveErrorKind: SaveErrorKind | null
   busy: boolean
 }
 export const useGame = create<Store>(() => ({
@@ -32,6 +35,8 @@ export const useGame = create<Store>(() => ({
   saveId: 'main',
   revision: 0,
   status: 'loading',
+  dirty: false,
+  lastSaveErrorKind: null,
   busy: false,
 }))
 const { getState: get, setState: set } = useGame
@@ -44,31 +49,39 @@ function uniqueId() {
     '',
   )
 }
-function lost() {
-  set({ status: 'loadFailed' })
-  notify(() => tr(messages.connectionLost))
+function reportError(error: unknown, fatal = false) {
+  const kind = saveErrorKind(error)
+  const repeat = get().lastSaveErrorKind === kind
+  set({
+    status: fatal || get().status === 'loadFailed' ? 'loadFailed' : 'saveFailed',
+    lastSaveErrorKind: kind,
+  })
+  if (!repeat) notify(() => tr(saveErrors[kind]))
 }
 function loaded(payload: SavePayload) {
   const { revision, gameVersion, schemaVersion, saveId, ...game } = payload
   clock.reset()
   loadLocale(game.settings.locale)
   game.settings.locale = locale()
-  set({ game, revision, status: 'saved' })
+  set({ game, revision, status: 'saved', dirty: false, lastSaveErrorKind: null })
   useUI.setState({ reducedMotion: game.settings.reducedMotion })
 }
 export async function initialize() {
   if (started) return
   started = true
   try {
-    manager = createSaveManager(get().saveId, undefined, { onLost: lost, ownerId: uniqueId() })
+    manager = createSaveManager(get().saveId, undefined, {
+      onLost: (error) => reportError(error, true),
+      ownerId: uniqueId(),
+    })
     const payload = await manager.loadPayload()
     if (payload) loaded(payload)
     else {
       loadLocale()
       set({ status: 'unsaved' })
     }
-  } catch {
-    set({ status: 'loadFailed' })
+  } catch (error) {
+    reportError(error, true)
   }
 }
 function blocked() {
@@ -78,13 +91,14 @@ export async function save(manual = false) {
   if (blocked() || useUI.getState().welcome) return
   set({ status: 'saving' })
   try {
-    const { revision } = await manager.save(get().game)
-    set({ revision, status: 'saved' })
+    const { game } = get()
+    const version = mutation
+    const { revision } = await manager.save(modalSpeed ? { ...game, speed: modalSpeed } : game)
+    set({ revision, status: 'saved', dirty: version !== mutation, lastSaveErrorKind: null })
     if (manual) notify(() => tr(messages.saved))
     return true
-  } catch {
-    if (get().status !== 'loadFailed') set({ status: 'saveFailed' })
-    notify(() => tr(messages.saveFailed))
+  } catch (error) {
+    reportError(error)
     return false
   }
 }
@@ -112,8 +126,8 @@ export async function restore(file: File) {
       loaded(await manager.importJson(json))
       enter()
       notify(() => tr(messages.imported))
-    } catch {
-      notify(() => tr(messages.writeFailed))
+    } catch (error) {
+      reportError(error)
     }
   } catch {
     notify(() => tr(messages.invalidSave))
@@ -145,9 +159,25 @@ export function finishTour() {
   }
   useUI.setState({ tour: null })
 }
+// Dialog pauses are transient. Major events own their pause in the engine.
+let modalSpeed: GameState['speed'] = 0
+let mutation = 0
+useUI.subscribe(({ decision }, prior) => {
+  if (decision === prior.decision) return
+  const { game } = get()
+  if (decision && !prior.decision && game.speed) {
+    modalSpeed = game.speed
+    set({ game: { ...game, speed: 0 } })
+  } else if (!decision && modalSpeed) {
+    set({ game: { ...game, speed: modalSpeed } })
+    modalSpeed = 0
+  }
+})
 useLocale.subscribe(({ locale }) => {
   const game = get().game
-  set({ game: { ...game, settings: { ...game.settings, locale } } })
+  if (game.settings.locale === locale || get().status === 'loading') return
+  mutation++
+  set({ dirty: true, game: { ...game, settings: { ...game.settings, locale } } })
   if (!useUI.getState().welcome) void save()
 })
 function enter() {
@@ -158,8 +188,10 @@ function enter() {
 }
 function commit(game: GameState) {
   const previous = get().game
+  if (game === previous) return
+  mutation++
   game.settings.locale = locale()
-  set({ game })
+  set({ game, dirty: true })
   useUI.setState({ reducedMotion: game.settings.reducedMotion })
   showDecision(game, previous)
   if (
@@ -250,16 +282,20 @@ export function run() {
     })
   }
   const loop = setInterval(tick, 100)
-  const autosave = setInterval(() => void save(), 30000)
+  const autosave = setInterval(() => {
+    if (get().dirty && get().status !== 'saving') void save()
+  }, 30000)
   function visibility() {
     last = performance.now()
     if (document.hidden && !useUI.getState().welcome) {
       if (get().game.speed) dispatch({ type: 'setSpeed', speed: 0 })
-      else void save()
+      else if (get().dirty) void save()
+    } else if (document.visibilityState === 'visible' && !blocked()) {
+      void manager.reconnect().catch((error) => reportError(error))
     }
   }
   function close() {
-    void manager?.close()
+    void manager?.close().catch(() => {})
   }
   function resume(event: PageTransitionEvent) {
     if (event.persisted) location.reload()

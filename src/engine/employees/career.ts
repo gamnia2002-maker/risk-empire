@@ -22,7 +22,7 @@ export function appoint(s: GameState, id: string, department: Department) {
 }
 
 export function mentorshipPairs(s: GameState) {
-  const mentors = s.employees.filter(e => rankIndex(e) >= 2)
+  const mentors = s.employees.filter(e => e.attendanceStatus === 'present' && rankIndex(e) >= 2)
   return s.employees.flatMap(e => {
     if (rankIndex(e) >= 2) return []
     const mentor = mentors.find(m => m.department === e.department)
@@ -31,7 +31,7 @@ export function mentorshipPairs(s: GameState) {
 }
 
 export function evaluateCompanyLevel(s: GameState) {
-  const actual = { staff: s.employees.length, cash: s.company.cash, reputation: s.company.reputation,
+  const actual = { staff: s.employees.filter(e => e.employmentStatus === 'active').length, cash: s.company.cash, reputation: s.company.reputation,
     heads: new Set(s.employees.filter(e => e.isDepartmentHead).map(e => e.department)).size }
   const checklist = (target: typeof levels[number]) =>
     (Object.keys(actual) as (keyof typeof actual)[]).map(key =>

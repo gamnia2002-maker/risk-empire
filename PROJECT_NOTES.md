@@ -143,3 +143,36 @@
   ・`npm run build`：JS gzip 總量 **306.4 kB**（遠低於 700 kB 上限）。
 ・**驗收截圖（`artifacts/v1.0/`）**：
   ・`desktop-1440-zh-main.png`、`desktop-1440-en-main.png`、`desktop-1440-executive.png`、`iphone-390-tutorial.png`、`iphone-375-main.png`。
+
+## v1.1（The Living Office｜有生命的辦公室，待核准合併 PR #5）
+・**狀態**：分支 `feat/v1.1-living-office`（從 `main` `838ee71` 切出）已完成 **Step A、Step B、Step C 與 Step D** 全數開發與驗證，PR #5 已轉為 **Ready for Review**（`OPEN`，未合併至 `main`，待 Gary 核准合併）。
+・**Step B 三項 P1 處置定案（已實作並以單元測試鎖定）**：
+  ・**P1-1（`grantPaidLeave` 已修正）**：員工獲核准 1 天特休後，完整缺勤 1 個工作日（於 2.5D 辦公室畫面消失並顯示空位請假標記、期間產出為 0），隔日恢復上班回血。
+  ・**P1-2（VIP 副窗口熟練係數 K 保留成長並鎖定）**：依 Gary 拍板保留熟能生巧機制，VIP 副窗口初始 `K = 0.95`，隨代班次數成長至上限 `1.00`，並已新增單元測試鎖定此行為。
+  ・**P1-3（`grantSpotRaiseOrBonus` 調薪模式已修正）**：補齊同日確定性防重鍵（`raise:${employeeId}:${gameDay}`），阻擋同日不同 `commandId` 重複疊加調薪，並以單元測試驗證。
+・**iPhone Safari 存檔與每 30 秒誤報「空間不足」根治**：
+  ・`src/persistence/database.ts`：處理 `IDBDatabase` 的 `onclose` 與 `onversionchange` 清除快取連線；攔截 `InvalidStateError` 與關閉連線錯誤時自動重開 IndexedDB 並單次重試。
+  ・`src/state/gameStore.ts`：新增 `dirty` 旗標（僅狀態推進或指令變動時設為 `true`，存檔成功歸零），30 秒自動存檔在 `!dirty`（暫停／無變動）時直接略過；監聽 `visibilitychange` 於前景恢復時平滑重連。
+  ・`src/persistence/errors.ts` 與雙語 i18n：精準區分真正的 `QuotaExceededError`（儲存空間不足）、連線中斷重連、多分頁鎖定與無痕／IndexedDB 不可用，並針對同類型存檔錯誤去重（不每 30 秒重複彈窗洗版）。
+  ・新增 `tests/unit/persistenceSafari.test.ts`（搭配 `fake-indexeddb`）驗證斷線自動重連重試、dirty-only 自動存檔與錯誤分類去重。
+・**Step C 視覺生命力與 6 項 UX 升級**：
+  ・**4 方向分層走路與待命動畫**：前／後／左／右獨立繪製分層向量角色（嚴禁 `scale.x = -1` 水平鏡像偷懶），依等角向量搭配防抖遲滯切換方向，入座／通話／互動正確面向目標。
+  ・**8 種統一向量心情圖示**：依嚴重度排序每人最多 1 個；iPhone（`< 768px`）平常僅顯示異常狀態，點擊熱區 `>= 44×44px`。
+  ・**缺勤／離職畫面同步**：休假／病假／強制休養員工於 2.5D 畫面消失並於座位顯示可點擊的空位請假標記；離職員工消失並保留於團隊面板離職紀錄。
+  ・**6 項體驗升級**：強化員工詳情卡（疲勞／薪資滿意度／代理壓力／代理客戶＋CEO 一鍵「核准 1 天特休回血」與「專案小幅調薪／激勵獎金」）、員工清單一鍵篩選（全部／異常／過勞／缺勤中）、可收合辦公室即時動態流（50–100 則同類合併）、iPhone 智慧警示一點跳轉、客戶面板 VIP 副窗口指派（顯示 `K 0.95 · 0.95 → 1.00`）與純屬虛構聲明、事件彈窗開啟自動暫停並於關閉後恢復原倍速。
+  ・另順手修補跨部門調動誤觸離職對話框之邊界錯誤。
+・**Step A 至 D 完整自動化驗證與 300 場 36 個月模擬對照（vs v1.0 `838ee71`）**：
+  ・`npm run typecheck`（含 `tsconfig.engine.json` 純引擎隔離）：通過。
+  ・Vitest：**24 檔案／208 測試全數通過**（含 10 萬筆純虛構公司名 0 撞名 0 黑名單壓測、`persistenceSafari.test.ts`、Schema v5 向下相容遷移、總部擴建壓力測試與 300 場 36 個月模擬）。
+  ・300 場 36 個月長期模擬（3 策略 × 100 種子 × 1,080 天，共推進 279,436 天）：
+    ・保守策略：存活 **97%**（v1.0 為 98%）、成交率 **45.21%**（v1.0 為 44.95%）、續保率 **81.92%**、期末現金中位數 3,321,042 元。
+    ・均衡策略：存活 **89%**（v1.0 為 83%）、成交率 **61.83%**（v1.0 為 59.84%）、續保率 **83.12%**、期末現金中位數 6,143,046 元。
+    ・積極策略：存活 **46%**（v1.0 為 40%）、成交率 **74.36%**（v1.0 為 73.64%）、續保率 **87.48%**、期末現金中位數 -589,257.5 元。
+    ・狀態不變量違反 **0**、缺勤產出 **0**、重複入帳 **0**、重複決策 **0**、逾期卡死任務 **0**。
+  ・Playwright E2E：**44/44 全數通過**（Chromium／WebKit 桌機 1440×900 繁中與 `?lang=en`、iPhone 390×844 與 375×667；0 console error、0 page error、0 水平溢位、0 元件重疊、英文模式 0 CJK 外洩）。
+  ・`npm run build`：JS gzip 總量 **317.5 kB**（遠低於 700 kB 上限）；繁體中文原始碼 **0 簡體字、0 破折號**。
+・**驗收截圖（`artifacts/v1.1/`，不錄影）**：
+  ・`desktop-1440-living-office.png`、`desktop-1440-staff-ceo.png`、`desktop-1440-vip-backup.png`、`desktop-1440-en.png`、`iphone-390-main.png`、`iphone-375-main.png`（6 張皆已逐一人工視覺檢視通過）。
+・**v1.1 實際額度結算**：
+  ・Codex（`gpt-6.3-astra medium`）：基準 1,164,935 → Step A **144,410** ＋ Step B **46,978** ＋ Step C **138,587** ＋ Step D **0** ＝ **329,975 non-cached tokens**（累計 1,494,910；於單次 Step C 結算時超出 320,000 硬停損 9,975 tokens，隨即完全停止 Codex 呼叫）。
+  ・Claude Code（`Opus 5.6`）：**0%**（未動用）。
