@@ -1,3 +1,4 @@
+import type { LayoutDraft } from '../state/uiStore'
 import { tr, useLocale } from '../i18n'
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import type { Department, GameState } from '../engine/types'
@@ -6,6 +7,9 @@ import type { OfficeScene } from './OfficeScene'
 import { floors, type Floor } from '../data/office'
 
 export interface OfficeProps {
+  layoutDraft?: LayoutDraft | null
+  onDraft?: (draft: LayoutDraft) => void
+  locate?: { id: string } | null
   activeFloor?: Floor
   state: Readonly<GameState>
   mode?: Daylight
@@ -20,6 +24,9 @@ export interface OfficeProps {
 export function OfficeCanvas({
   state,
   activeFloor = 1,
+  layoutDraft = null,
+  onDraft,
+  locate = null,
   ref,
   mode,
   selectEquipment,
@@ -33,6 +40,9 @@ export function OfficeCanvas({
   const scene = useRef<OfficeScene | null>(null)
   const latest = useRef({
     activeFloor,
+    layoutDraft,
+    onDraft,
+    locate,
     state,
     mode,
     selectEquipment,
@@ -57,16 +67,25 @@ export function OfficeCanvas({
   useEffect(() => {
     Object.assign(latest.current, { selectedEmployeeId, selectedDepartment })
     scene.current?.select(selectedEmployeeId, selectedDepartment)
+    latest.current.onDraft = onDraft
     latest.current.selectEquipment = selectEquipment
     latest.current.selectEmployee = selectEmployee
     latest.current.selectDepartment = selectDepartment
-  }, [selectEquipment, selectEmployee, selectDepartment, selectedEmployeeId, selectedDepartment])
+  }, [onDraft, selectEquipment, selectEmployee, selectDepartment, selectedEmployeeId, selectedDepartment])
   useEffect(() => {
     latest.current.state = state
     latest.current.mode = mode
     latest.current.activeFloor = activeFloor
     scene.current?.syncState(state, mode, activeFloor)
   }, [state, mode, activeFloor, locale])
+  useEffect(() => {
+    latest.current.layoutDraft = layoutDraft
+    scene.current?.edit(layoutDraft)
+  }, [layoutDraft, activeFloor])
+  useEffect(() => {
+    latest.current.locate = locate
+    if (locate) scene.current?.locate(locate.id)
+  }, [locate])
   useEffect(() => {
     let disposed = false
     async function mount() {
@@ -75,6 +94,7 @@ export function OfficeCanvas({
       const view = new OfficeScene(
         (id) => latest.current.selectEmployee?.(id),
         (department) => latest.current.selectDepartment?.(department),
+        (draft) => latest.current.onDraft?.(draft),
         (id) => latest.current.selectEquipment?.(id),
       )
       await view.init()
@@ -82,6 +102,8 @@ export function OfficeCanvas({
       scene.current = view
       view.select(latest.current.selectedEmployeeId, latest.current.selectedDepartment)
       view.attach(host.current!, latest.current.state, latest.current.mode, latest.current.activeFloor)
+      view.edit(latest.current.layoutDraft)
+      if (latest.current.locate) view.locate(latest.current.locate.id)
     }
     void mount().catch((error) => {
       if (!disposed) {

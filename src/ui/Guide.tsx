@@ -24,8 +24,8 @@ export function Guide({ step }: { step: number }) {
     [
       copy('四大部門與 2.5D 辦公室', 'Four Departments & 2.5D Office'),
       copy(
-        '點選辦公室的部門招牌，查看業務、再保、理賠與營運的積案。',
-        'Tap a sign to check the workload in Sales, Reinsurance, Claims or Operations.',
+        '用部門篩選列找出同仁，點選腳下的部門標籤查看積案。',
+        'Use the department filter to find staff. Tap the badge at their feet to check the team’s workload.',
       ),
     ],
     [

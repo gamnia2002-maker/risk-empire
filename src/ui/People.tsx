@@ -1,4 +1,4 @@
-import { living as l, traitDescriptions } from '../i18n/zh-TW'
+import { living as l, milestoneNames, traitDescriptions } from '../i18n/zh-TW'
 import { getDepartmentLeaderSummary } from '../engine/employees/leader'
 import { deriveEmployeeMood, isAbnormalMood } from '../engine/employees/mood'
 import { present } from '../engine/tasks/delegation'
@@ -185,8 +185,17 @@ export function staffStatus(e: Employee, s: GameState) {
       : { on_leave: l.paid, sick_leave: l.sick, forced_rest: l.rest }[e.attendanceStatus],
   )
 }
+function Locate({ employee, game }: { employee: Employee; game: GameState }) {
+  return <button className="locate" data-testid="locate-employee-btn" onClick={() => {
+    if (!present(employee)) return notify(() => person(employee) + ' · ' + staffStatus(employee, game))
+    navigate()
+    useUI.setState({ activeFloor: employee.floorId as Floor, departmentFocus: null, locate: { id: employee.id } })
+  }}>{tr('定位')}</button>
+}
+
 function Member({ employee: e, game }: { employee: Employee; game: GameState }) {
   return (
+    <div className="member-row">
     <button
       className="member"
       onClick={() => {
@@ -211,6 +220,8 @@ function Member({ employee: e, game }: { employee: Employee; game: GameState }) 
       </span>
       <ChevronRight size={16} />
     </button>
+    <Locate employee={e} game={game} />
+    </div>
   )
 }
 export function Staff({ game: s }: { game: GameState }) {
@@ -295,6 +306,7 @@ export function Inspector({ game: s, employee: e }: { game: GameState; employee:
     <>
       <div className="row">
         {trait(e)}
+        <Locate employee={e} game={s} />
         <span>
           {tr('月薪')} {money(e.salary)}
         </span>
@@ -367,6 +379,14 @@ export function Inspector({ game: s, employee: e }: { game: GameState; employee:
         ))}
       </div>
       <Career game={s} employee={e} />
+      <h3>{tr('職涯里程碑')}</h3>
+      <ol className="milestones">
+        {[...e.careerMilestones].reverse().map(({day, kind, detail}, i) => {
+          const title = kind === 'promoted' ? ranks.find(r => r.id === detail)?.name :
+            kind === 'appointed_leader' ? departments[departmentIds.find(d => d === detail) ?? e.department] : undefined
+          return <li key={i}><time>{date(day)}</time>{tr(milestoneNames[kind])}{title && ' · ' + tr(title)}</li>
+        })}
+      </ol>
       <h3>{tr('專業分組')}</h3>
       <Focus employee={e} />
       <label className="row">

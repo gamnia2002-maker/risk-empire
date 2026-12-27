@@ -46,7 +46,12 @@ export const decorSlots = {
   lamp: { x: 7, y: 0 },
 } satisfies Record<DecorId, Point>
 
-export function createOfficeGrid(expanded: boolean, floor: Floor = 1, seatIds?: string[]) {
+export function createOfficeGrid(
+  expanded: boolean,
+  floor: Floor = 1,
+  seatIds?: string[],
+  items: Point[] = [],
+) {
   const count = expanded ? balance.office.expandedSeats : balance.office.seats
   // 每組座位在四個部門各配置一席，二樓採對角排列。
   const offsets = [
@@ -86,15 +91,15 @@ export function createOfficeGrid(expanded: boolean, floor: Floor = 1, seatIds?: 
     { x: 9, y: 0 },
     { x: 10, y: 0 },
   ]
-  const obstacles = [
-    ...seats,
-    ...partitions,
-    ...plants,
-    ...pads,
-    ...lounge,
-    ...table,
-    ...Object.values(decorSlots),
-  ]
+  const occupied = new Set(items.map(key))
+  const free = (p: Point) => !occupied.has(key(p))
+  const fixtures = {
+    partitions: partitions.filter(free),
+    plants: plants.filter(free),
+    lounge: lounge.filter(free),
+    table: table.filter(free),
+  }
+  const obstacles = [...seats, ...Object.values(fixtures).flat(), ...items]
   const blocked = new Set(obstacles.map(key))
   const walkable = (p: Point) =>
     Number.isInteger(p.x) &&
@@ -104,6 +109,6 @@ export function createOfficeGrid(expanded: boolean, floor: Floor = 1, seatIds?: 
     p.x < size &&
     p.y < size &&
     !blocked.has(key(p))
-  return { floor, expanded, seats, partitions, plants, lounge, table, obstacles, walkable }
+  return { floor, expanded, seats, ...fixtures, obstacles, walkable }
 }
 export type OfficeGrid = ReturnType<typeof createOfficeGrid>
