@@ -42,7 +42,7 @@ export function migrate(input: unknown): unknown {
       primaryOwnerId: c.primaryOwnerId === undefined ? fields.primaryOwnerId : c.primaryOwnerId }
   })
   const result = { ...old, employees, clients, schemaVersion: SCHEMA_VERSION, candidates: old.candidates.map(person),
-    company: { ...old.company, ceoName: old.company.ceoName ?? 'Gary Chen', negativeCashDays: 0,
+    company: { ...old.company, ceoName: old.company.ceoName?.trim() || 'CEO', negativeCashDays: 0,
       everHadArrears: false, hiringFreeze: false, lastSalaryCutDay: null },
     resignedEmployees: (old.resignedEmployees ?? []).map(staff),
     pendingServiceRequests: old.pendingServiceRequests ?? [], recentOfficeActivities: old.recentOfficeActivities ?? [] }

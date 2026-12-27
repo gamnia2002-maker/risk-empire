@@ -238,6 +238,7 @@ export function start(companyName?: string) {
 
 export function startNewGame({
   companyName = tr(messages.defaultCompany),
+  ceoName,
   difficulty = 'standard',
 }: GameOptions = {}) {
   if (blocked()) return
@@ -247,6 +248,7 @@ export function startNewGame({
       type: 'startNewGame',
       seed: crypto.getRandomValues(new Uint32Array(1))[0]!,
       companyName: companyName.trim(),
+      ...(ceoName?.trim() ? { ceoName: ceoName.trim() } : {}),
       difficulty,
     })
   )

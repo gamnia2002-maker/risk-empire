@@ -1,4 +1,4 @@
-import { living as l } from '../i18n/zh-TW'
+import { living as l, crisisLabels, equipmentBonuses } from '../i18n/zh-TW'
 import { backupProficiency, present } from '../engine/tasks/delegation'
 import { bonusPolicies, type BonusPolicy } from '../data/career'
 import { evaluateCompanyLevel } from '../engine/employees/career'
@@ -8,10 +8,13 @@ import { notify, useUI } from '../state/uiStore'
 import { renewalLabels, negotiationLabels, specialtyLabels } from '../data/specialties'
 import { gameMonth } from '../engine/clock'
 import { profitSince } from '../engine/economy/ledger'
+import {
+  computeCashRunwayDays, previewLayoff, previewSalaryCut, previewSellEquipment, totalArrears, type CutRate,
+} from '../engine/economy/survival'
 import { monthlyExpenses } from '../engine/economy/payroll'
 import { balance } from '../data/balance'
 import type { Client, GameState, RenewalStrategy, RiStance } from '../engine/types'
-import { tr, copy, categories, date, departments, departmentIds, person, lines, money } from '../i18n'
+import { tr, copy, days, equipment, categories, date, departments, departmentIds, person, lines, money } from '../i18n'
 
 export const clientName = (c: Client) => copy(c.companyNameZh, c.companyNameEn)
 function Strategy({ client: c, game }: { client: Client; game: GameState }) {
@@ -222,6 +225,138 @@ export function Clients({ game: s }: { game: GameState }) {
 }
 export const cutoff = (s: GameState) =>
   gameMonth(s.gameDay) === 1 ? -1 : (gameMonth(s.gameDay) - 1) * balance.time.daysPerMonth
+export function CeoName({ name }: { name: string }) {
+  const [draft, edit] = useState(name)
+  const ceoName = draft.trim()
+  return (
+    <form className="row ceo" onSubmit={(event) => {
+      event.preventDefault()
+      if (dispatch({ type: 'setCeoName', ceoName })) edit(ceoName)
+    }}>
+      <label>
+        {tr('執行長姓名')}
+        <input value={draft} maxLength={32} required
+          onChange={(event) => edit(event.target.value.replace(/[^a-zA-Z .'-]/g, ''))} />
+      </label>
+      <button disabled={!/[a-zA-Z]/.test(ceoName) || ceoName === name}>{tr('儲存姓名')}</button>
+    </form>
+  )
+}
+
+
+function signed(n: number, digits = 0) {
+  return (n > 0 ? '+' : '') + n.toFixed(digits)
+}
+
+function RunwayChange({ before, after }: { before: GameState; after: GameState }) {
+  const delta = computeCashRunwayDays(after) - computeCashRunwayDays(before)
+  return (
+    <div className="row">
+      {tr('跑道變化')}
+      <b>{delta > 0 && Number.isFinite(delta) && '+'}{days(delta)}</b>
+    </div>
+  )
+}
+
+function Survival({ game: s }: { game: GameState }) {
+  const [rate, setRate] = useState<CutRate>(0.05)
+  const [employeeId, selectEmployee] = useState('')
+  const [equipmentId, selectEquipment] = useState('')
+  if (!s.employees.length) return null
+  const cut = previewSalaryCut(s, rate)
+  const reduced = s.employees.some((e) => e.salary < e.baseSalary)
+  const frozen = s.company.hiringFreeze
+  const afterCut = s.employees.map((e, i) => ({ ...e, salary: cut.employees[i]!.salary }))
+  const averageImpact = (field: 'morale' | 'loyalty') => signed(
+    cut.employees.reduce((sum, row, i) => {
+      const e = s.employees[i]!
+      return sum + row[field] - (field === 'morale' ? e.morale : e.attributes.loyalty)
+    }, 0) / s.employees.length, 1,
+  )
+  const employee = s.employees.find((e) => e.id === employeeId) ?? s.employees[0]!
+  const layoff = previewLayoff(s, employee.id)
+  const item = s.equipment.find((e) => e.id === equipmentId) ?? s.equipment[0]
+  const sale = item && previewSellEquipment(s, item.id)
+  return (
+    <section className="survival">
+      <h3>{tr('營運求生決策')}</h3>
+      <div className="row">
+        {tr(frozen ? '招募已凍結' : '招募開放中')}
+        <button onClick={() => dispatch({ type: 'toggleHiringFreeze', enabled: !frozen })}>
+          {tr(frozen ? '恢復招募' : '凍結招募')}
+        </button>
+      </div>
+      <div className="row">
+        {tr(reduced ? '已減薪' : '原薪')}
+        <button disabled={!reduced} onClick={() => dispatch({ type: 'restoreSalaries' })}>
+          {tr('恢復原薪')}
+        </button>
+      </div>
+      <article>
+        <label className="row">{tr('減薪比例')}
+          <select value={rate} onChange={(e) => setRate(Number(e.target.value) as CutRate)}>
+            {[0.05, 0.1, 0.15, 0.2].map((r) => <option key={r} value={r}>{r * 100}%</option>)}
+          </select>
+        </label>
+        <h4>{tr('決策影響預覽')}</h4>
+        <div className="row">{tr('每月節省')}<b>{money(cut.monthlySavings)}</b></div>
+        <RunwayChange before={s} after={{ ...s, employees: afterCut }} />
+        <div className="row">{tr('平均士氣變化')}<b>{averageImpact('morale')}</b></div>
+        <div className="row">{tr('平均忠誠度變化')}<b>{averageImpact('loyalty')}</b></div>
+        <p>{tr('減薪間隔 30 天，最低為原薪的 70%。積欠薪資不會減少。')}</p>
+        {cut.cooldownDays > 0 && <p>{tr('距下次減薪')} {days(cut.cooldownDays)}</p>}
+        <button disabled={!!cut.cooldownDays || !cut.monthlySavings}
+          onClick={() => dispatch({ type: 'cutSalaries', rate })}>{tr('確認減薪')}</button>
+      </article>
+      <article>
+        <label className="row">{tr('資遣同仁')}
+          <select value={employee.id} onChange={(e) => selectEmployee(e.target.value)}>
+            {s.employees.map((e) => <option key={e.id} value={e.id}>{person(e)}</option>)}
+          </select>
+        </label>
+        <h4>{tr('決策影響預覽')}</h4>
+        <div className="row">{tr('資遣費')}<b>{money(layoff.severance)}</b></div>
+        <div className="row">{tr('積欠薪資')}<b>{money(layoff.owedArrears)}</b></div>
+        <div className="row">{tr('支付總額')}<b>{money(layoff.totalCost)}</b></div>
+        <div className="row">{tr('每月節省')}<b>{money(employee.salary)}</b></div>
+        <RunwayChange before={s} after={{
+          ...s, company: { ...s.company, cash: s.company.cash - layoff.totalCost },
+          employees: s.employees.filter((e) => e.id !== employee.id),
+        }} />
+        <p>{tr(layoff.affordable ? '現金足夠' : '現金不足')}</p>
+        {s.employees.length === 1 && <p>{tr('資遣最後一位同仁將使公司破產。')}</p>}
+        <button className="danger" disabled={!layoff.affordable}
+          onClick={() => dispatch({ type: 'layoffEmployee', employeeId: employee.id })}>
+          {tr('確認資遣')}
+        </button>
+      </article>
+      <article>
+        <label className="row">{tr('出售設備')}
+          {item && <select value={item.id} onChange={(e) => selectEquipment(e.target.value)}>
+            {s.equipment.map((e) => (
+              <option key={e.id} value={e.id}>{tr(equipment[e.type].name)} · {e.floorId}F · {e.slotId}</option>
+            ))}
+          </select>}
+        </label>
+        {item && sale ? (
+          <>
+            <h4>{tr('決策影響預覽')}</h4>
+            <div className="row">
+              {tr('回收金額')} ({Math.round(sale.salvage / equipment[item.type].cost * 100)}%)
+              <b>{money(sale.salvage)}</b>
+            </div>
+            <div className="row">{tr('每月節省')}<b>{money(sale.monthlySavings)}</b></div>
+            <p>{tr('失去加成')} · {tr(equipmentBonuses[item.type])}</p>
+            <button onClick={() => dispatch({ type: 'sellEquipment', equipmentId: item.id })}>
+              {tr('確認出售')}
+            </button>
+          </>
+        ) : <p>{tr('目前沒有可出售的設備。')}</p>}
+      </article>
+    </section>
+  )
+}
+
 export function Finance({ game: s }: { game: GameState }) {
   const level = evaluateCompanyLevel(s)
   const labels = { staff: tr('人力'), reputation: tr('聲譽'), cash: tr('現金儲備'), heads: tr('部門主管數') }
@@ -248,6 +383,18 @@ export function Finance({ game: s }: { game: GameState }) {
   ))
   return (
     <>
+      <div className="runway row">
+        {tr('現金跑道')}<strong>{days(computeCashRunwayDays(s))}</strong>
+      </div>
+      {s.company.crisisStage !== 'normal' && (
+        <section className="crisis" role="status">
+          <strong>{tr(crisisLabels[s.company.crisisStage])}</strong>
+          <div className="row">{tr('現金為負天數')}<b>{s.company.negativeCashDays}</b></div>
+          <div className="row">{tr('積欠薪資')}<b>{money(totalArrears(s))}</b></div>
+        </section>
+      )}
+      <CeoName name={s.company.ceoName} />
+      <Survival game={s} />
       <h3>
         {tr('公司等級 · Lv.')}
         {level.level} {tr(level.name)}
@@ -297,12 +444,6 @@ export function Finance({ game: s }: { game: GameState }) {
       <div className="row">
         {tr('每月固定支出')}
         <b>{money(burn)}</b>
-      </div>
-      <div className="row">
-        {tr('現金可支應')}
-        <b>
-          {Math.max(0, s.company.cash / burn).toFixed(1)} {tr('個月')}
-        </b>
       </div>
       <h3>
         {tr('本月損益 ·')} {money(profitSince(s, since))}

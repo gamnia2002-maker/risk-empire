@@ -69,3 +69,7 @@ export const person = zh.person
 export function company(name: string) {
   return name === '風險帝國' || name === 'Risk Empire' ? tr('風險帝國') : name
 }
+
+export function days(value: number) {
+  return Number.isFinite(value) ? value + copy(' 天', 'd') : tr('充裕')
+}

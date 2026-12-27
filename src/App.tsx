@@ -1,5 +1,5 @@
 import { OfficePulse } from './ui/OfficePulse'
-import { saveLabels, saveErrors } from './i18n/zh-TW'
+import { crisisLabels, saveLabels, saveErrors } from './i18n/zh-TW'
 import { Language, Guide } from './ui/Guide'
 import type { Difficulty } from './engine/types'
 import { useEffect, useState, useRef, type ComponentRef } from 'react'
@@ -35,11 +35,12 @@ import { EquipmentDetail } from './ui/Equipment'
 import { OfficeCanvas } from './renderer/OfficeCanvas'
 import { useGame, dispatch, run, start, startNewGame } from './state/gameStore'
 import { useUI, navigate } from './state/uiStore'
-import { tr, copy, useLocale, company, date, money, titles } from './i18n'
+import { tr, copy, useLocale, company, date, days, money, titles } from './i18n'
 import { createInitialState } from './engine/simulation'
 import { monthlyExpenses } from './engine/economy/payroll'
 import { profitSince } from './engine/economy/ledger'
-import { Panel } from './ui/Panel'
+import { computeCashRunwayDays, totalArrears } from './engine/economy/survival'
+import { ImportSave, NewCompany, Panel } from './ui/Panel'
 import { Decision } from './ui/Events'
 import { cutoff } from './ui/Business'
 
@@ -57,6 +58,7 @@ function Welcome() {
   const { game: s, revision, status, lastSaveErrorKind } = useGame()
   const [fresh, reset] = useState(useUI.getState().newCompany)
   const [name, rename] = useState<string>()
+  const [ceoName, setCeoName] = useState('')
   const [difficulty, choose] = useState<Difficulty>('standard')
   const modeName = (mode: Difficulty) =>
     mode === 'standard' ? copy('標準', 'Standard') : copy('挑戰', 'Challenge')
@@ -86,7 +88,7 @@ function Welcome() {
             ev.preventDefault()
             if (resume) start()
             else if (!revision || confirm(tr('成立新公司會取代目前的存檔，確定繼續嗎？')))
-              startNewGame({ companyName: name ?? tr('風險帝國'), difficulty })
+              startNewGame({ companyName: name ?? tr('風險帝國'), ceoName, difficulty })
           }}
         >
           {resume ? (
@@ -97,14 +99,25 @@ function Welcome() {
               <h2>{company(s.company.name)}</h2>
             </>
           ) : (
-            <label>
-              {tr('公司名稱')}
-              <input
-                value={name ?? tr('風險帝國')}
-                maxLength={24}
-                onChange={(e) => rename(e.target.value.replace(/\u2014/g, ''))}
-              />
-            </label>
+            <>
+              <label>
+                {tr('公司名稱')}
+                <input
+                  value={name ?? tr('風險帝國')}
+                  maxLength={24}
+                  onChange={(e) => rename(e.target.value.replace(/\u2014/g, ''))}
+                />
+              </label>
+              <label>
+                {copy('CEO 姓名', 'CEO Name')}
+                <input
+                  value={ceoName}
+                  placeholder={copy('自訂 CEO 名字（選填）', 'Custom CEO name (optional)')}
+                  maxLength={32}
+                  onChange={(e) => setCeoName(e.target.value.replace(/[^a-zA-Z .'-]/g, ''))}
+                />
+              </label>
+            </>
           )}
           {!resume && (
             <div className="difficulty" role="group" aria-label={copy('難度', 'Difficulty')}>
@@ -187,6 +200,27 @@ const nav = () =>
     ['executive', copy('成就', 'Exec'), Award],
     ['settings', tr('設定'), Settings2],
   ] as const
+function GameOver() {
+  const game = useGame((s) => s.game)
+  return (
+    <div className="game-over">
+      <section role="dialog" aria-modal="true" aria-labelledby="ending">
+        <Crest />
+        <h2 id="ending">{copy('經營結束', 'Game Over')}</h2>
+        <p>{copy('最後一位員工已離職，公司宣告破產。', 'Your last employee has left. The company is bankrupt.')}</p>
+        <strong>{company(game.company.name)} · {date(game.gameDay)}</strong>
+        <dl>
+          <div><dt>CEO</dt><dd>{game.company.ceoName}</dd></div>
+          <div><dt>{tr('現金')}</dt><dd>{money(game.company.cash)}</dd></div>
+          <div><dt>{tr('積欠薪資')}</dt><dd>{money(totalArrears(game))}</dd></div>
+        </dl>
+        <NewCompany primary />
+        <ImportSave />
+      </section>
+    </div>
+  )
+}
+
 function Shell() {
   const { game: s, status, lastSaveErrorKind } = useGame()
   const { panel, activeFloor } = useUI()
@@ -223,6 +257,10 @@ function Shell() {
               {net > 0 ? '+' : ''}
               {net.toLocaleString('zh-TW')}
             </span>
+          </div>
+          <div className="runway">
+            <small>{copy('現金跑道', 'Runway')}</small>
+            {days(computeCashRunwayDays(s))}
           </div>
           <div>
             <small>
@@ -272,6 +310,13 @@ function Shell() {
           <Bell />
           {!!pending.length && <b>{pending.length}</b>}
         </button>
+        {s.company.crisisStage !== 'normal' && (
+          <button className="crisis" onClick={() => navigate('finance')}>
+            <strong>{tr(crisisLabels[s.company.crisisStage])}</strong>
+            <span>{tr('積欠薪資')} {money(totalArrears(s))}</span>
+            <ArrowRight size={16} />
+          </button>
+        )}
       </header>
       <nav>
         {nav().map(([key, label, Icon]) => (
@@ -317,14 +362,8 @@ function Shell() {
         </span>
         <span>{tr(saveLabels[status])}</span>
       </footer>
-      {(s.company.status !== 'operating' || status === 'loadFailed') && (
-        <div className="warning">
-          {status === 'loadFailed'
-            ? tr(saveErrors[lastSaveErrorKind ?? 'unknown'])
-            : s.company.status === 'crisis'
-              ? tr('現金不足，請留意資金周轉')
-              : tr('公司已破產，請至設定重新開始')}
-        </div>
+      {status === 'loadFailed' && (
+        <div className="warning">{tr(saveErrors[lastSaveErrorKind ?? 'unknown'])}</div>
       )}
       <Panel />
     </>
@@ -359,9 +398,11 @@ export default function App() {
   const prop = game.equipment.find((i) => i.id === propId)
   const furniture = game.office.decor.find((d) => d.floor === activeFloor && d.decorId === propId)
   const event = game.events.pending.find((e) => e.eventInstanceId === decision)
+  const bankrupt = game.company.status === 'bankrupt'
+  const playing = !welcome && !bankrupt
   const guiding =
     tour !== null &&
-    !welcome &&
+    playing &&
     !event &&
     panel === 'office' &&
     !selectedEmployeeId &&
@@ -370,20 +411,21 @@ export default function App() {
   useEffect(run, [])
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !decision && !welcome) navigate()
+      if (e.key === 'Escape' && !decision && playing) navigate()
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [decision, welcome])
+  }, [decision, playing])
   return (
     <main
       className={
         (welcome ? 'intro ' : '') +
+        (playing && game.company.crisisStage !== 'normal' ? 'distress ' : '') +
         (reducedMotion ? 'still ' : '') +
         (panel !== 'office' || selectedEmployeeId || selectedDepartment ? 'open' : '')
       }
     >
-      <div className="scene" inert={welcome}>
+      <div className="scene" inert={!playing}>
         <OfficeCanvas
           ref={office}
           activeFloor={welcome ? 1 : activeFloor}
@@ -398,8 +440,8 @@ export default function App() {
           selectEmployee={(id) => navigate('office', id)}
           selectDepartment={(d) => navigate('office', null, d)}
         />
-        {!welcome && !guiding && !propId && !decision && !toast && panel === "office" && !selectedEmployeeId && !selectedDepartment && <OfficePulse game={game} />}
-        {!welcome && (
+        {playing && !guiding && !propId && !decision && !toast && panel === "office" && !selectedEmployeeId && !selectedDepartment && <OfficePulse game={game} />}
+        {playing && (
           <>
             <button
               className="daylight"
@@ -445,12 +487,14 @@ export default function App() {
           </div>
           <Welcome />
         </>
+      ) : bankrupt ? (
+        <GameOver />
       ) : (
         <Shell />
       )}
       {guiding && <Guide step={tour} />}
-      {event && !welcome && <Decision key={event.eventInstanceId} event={event} game={game} />}
-      {toast && !event && !guiding && (
+      {event && playing && <Decision key={event.eventInstanceId} event={event} game={game} />}
+      {toast && (!event || !playing) && !guiding && (
         <div className="toast" role="status">
           {toast()}
         </div>

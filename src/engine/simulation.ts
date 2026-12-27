@@ -45,7 +45,7 @@ export function createInitialState(seed: number, options: GameOptions = {}): Gam
     resignedEmployees: [], pendingServiceRequests: [], recentOfficeActivities: [],
     initialSeed: seed, rngState: seed, gameDay: 0, nextSequence: 1, speed: 1, resumeSpeed: 1,
     achievements: [], annualReviews: [], reviewLedgerStart: 0, zeroBacklogStreakDays: 0, taskForceWins: 0,
-    company: { ceoName: options.ceoName?.trim() || 'Gary Chen', crisisStage: 'normal', negativeCashDays: 0,
+    company: { ceoName: options.ceoName?.trim() || 'CEO', crisisStage: 'normal', negativeCashDays: 0,
       everHadArrears: false, hiringFreeze: false, lastSalaryCutDay: null, name: options.companyName?.trim() || '風險帝國', difficulty,
       cash: difficulty === 'challenge' ? b.challenge.cash : initial.cash, liabilities: 0, reputation: initial.reputation,
       marketRelationship: initial.marketRelationship, culture: initial.culture, operationalRisk: initial.operationalRisk,

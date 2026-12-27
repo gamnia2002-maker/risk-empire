@@ -7,27 +7,15 @@ import { dispatch, download, restore, save, useGame } from '../state/gameStore'
 import { navigate, useUI } from '../state/uiStore'
 import { tr, copy, departmentIds, departments, person, titles } from '../i18n'
 import { Inspector, Staff, Workload } from './People'
-import { Clients, Finance } from './Business'
+import { CeoName, Clients, Finance } from './Business'
 import { Equipment } from './Equipment'
 import { Events } from './Events'
 
-function Settings() {
+export function ImportSave() {
   const input = useRef<HTMLInputElement>(null)
-  const { revision, status, busy } = useGame()
-  const reduced = useUI((s) => s.reducedMotion)
+  const busy = useGame((s) => s.busy)
   return (
-    <div className="settings">
-      <h3>{tr('遊戲進度')}</h3>
-      <p>
-        {tr(saveLabels[status])} {tr('・ 第')} {revision} {tr('版')}
-      </p>
-      <p>{tr('每 30 秒自動儲存在這台裝置上。')}</p>
-      <button disabled={busy} className="primary" onClick={() => void save(true)}>
-        {tr('手動存檔')}
-      </button>
-      <button disabled={busy} onClick={download}>
-        {tr('匯出存檔')}
-      </button>
+    <>
       <input
         ref={input}
         hidden
@@ -42,6 +30,44 @@ function Settings() {
       <button disabled={busy} onClick={() => input.current?.click()}>
         {tr('匯入存檔')}
       </button>
+    </>
+  )
+}
+
+export function NewCompany({ primary = false }: { primary?: boolean }) {
+  const busy = useGame((s) => s.busy)
+  return (
+    <button
+      className={primary ? 'primary' : 'danger'}
+      disabled={busy}
+      onClick={() => {
+        navigate()
+        useUI.setState({ welcome: true, newCompany: true })
+      }}
+    >
+      {primary ? copy('成立新公司', 'Start New Company') : tr('成立新公司')}
+    </button>
+  )
+}
+
+function Settings() {
+  const { game, revision, status, busy } = useGame()
+  const reduced = useUI((s) => s.reducedMotion)
+  return (
+    <div className="settings">
+      <h3>{tr('遊戲進度')}</h3>
+      <p>
+        {tr(saveLabels[status])} {tr('・ 第')} {revision} {tr('版')}
+      </p>
+      <p>{tr('每 30 秒自動儲存在這台裝置上。')}</p>
+      <button disabled={busy} className="primary" onClick={() => void save(true)}>
+        {tr('手動存檔')}
+      </button>
+      <button disabled={busy} onClick={download}>
+        {tr('匯出存檔')}
+      </button>
+      <ImportSave />
+      <CeoName name={game.company.ceoName} />
       <h3>{tr('顯示設定')}</h3>
       <Language />
       <button
@@ -63,16 +89,7 @@ function Settings() {
         />
       </label>
       <h3>{tr('重新開始')}</h3>
-      <button
-        className="danger"
-        disabled={busy}
-        onClick={() => {
-          navigate()
-          useUI.setState({ welcome: true, newCompany: true })
-        }}
-      >
-        {tr('成立新公司')}
-      </button>
+      <NewCompany />
     </div>
   )
 }

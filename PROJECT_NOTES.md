@@ -211,3 +211,11 @@
   ・Codex（`gpt-6.3-astra medium`）：基準 1,494,910 → Step A **214,428 non-cached tokens**（累計 1,709,338；距 260,000 硬停損尚餘 45,572，未進入 Step B）。
   ・Claude Code（`Opus 5.6`）：**0%**（未動用）。
 ・**待續跑項目（Step B＋Step C）**：部門分類收合式員工清單＋主管任命／撤換 UI、CEO 姓名編輯與 6 素質／24 特質詳情卡、現金跑道儀表＋五階段危機橫幅與求生決策預覽面板、完整雙語 i18n、Playwright 桌機／iPhone E2E 與 6 張驗收截圖（`artifacts/v1.2a/`）。
+
+・**Step B＋C（UI、雙語 i18n、CEO 中性預設名、E2E 與 6 張截圖驗收）已完成，PR #6 轉為 Ready for Review（未合併 main）**：
+  ・**CEO 姓名中性預設**：依蓋瑞指示全面移除程式碼與測試中的 `Gary Chen` 硬編碼（`rg "Gary Chen" src/ tests/` 確認 0 筆）；開局頁提供選填「CEO 姓名」欄位（placeholder `自訂 CEO 名字（選填）`／`Custom CEO name (optional)`），留白或舊存檔遷移皆採中性預設 `CEO`，並可隨時於設定頁與財務頁修改（`setCeoName`）。
+  ・**部門分類收合員工清單＋主管控制**：依四大部門收合展開、內部依職等由高至低排序，標頭即時顯示人數、平均心情、現任主管／代理主管（-30%）／主管空缺，以及 `E` 效率、`L` 分數與每日心情變化；支援一鍵任命與卸任部門主管、完整呈現 6 大素質（含營運管理能力／Management）與最多 2 項特質說明，原有異常／過勞／缺勤篩選完全保留。
+  ・**現金跑道天數儀表＋五階段危機＋營運求生決策預覽**：HUD 與財務面板即時顯示現金跑道剩餘天數（`computeCashRunwayDays`），負現金時出現五階段危機橫幅與積欠薪資總額；財務面板整合減薪（5–20%）、資遣、出售設備的決策前影響預覽（每月節省、跑道變化、士氣／忠誠衝擊、資遣費與現金足夠檢查、殘值與失去加成），以及凍結招募／恢復原薪與最後一位同仁離職才觸發的破產覆蓋頁（CEO 不計入）。
+  ・**完整繁英雙語與品質驗證**：`npm run typecheck` 0 錯誤；Vitest **230/230 全過**（26 檔，含 300 場 36 個月模擬與 v1.1 基準誤差 5% 內）；Vite 建置總 JS gzip **330.92 kB**（低於 700 kB 門檻）；Playwright E2E **48/48 全過**（桌機 1440×900 繁英＋iPhone 390×844／375×667；0 console／page error、0 水平溢位、手機觸控 ≥ 44px、EN 0 CJK 外洩、繁中 0 簡體字 0 破折號）。
+  ・**驗收截圖（6 張 PNG，未錄影片）**：`artifacts/v1.2a/` 下 `desktop-1440-dept-staff.png`、`desktop-1440-survival.png`、`desktop-1440-main.png`、`desktop-1440-en.png`、`iphone-390-staff.png`、`iphone-375-main.png` 全數目視確認通過。
+  ・**v1.2A Codex（`gpt-6.3-astra medium`）實耗額度**：Step A `214,428`＋Step B `110,532`（`61,338 + 49,194`）＋Step C `0` ＝ **`324,960` non-cached tokens**（低於 350,000 硬停損 25,040 tokens，累計 `1,819,870`）；Claude Code **0%**。
