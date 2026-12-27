@@ -1,3 +1,4 @@
+import { recordMilestone } from '../employees/milestones'
 import { balance } from '../../data/balance'
 import { clamp } from '../employees/attributes'
 import { modifier } from '../employees/traits'
@@ -47,6 +48,7 @@ export function repayArrears(s: GameState) {
   if (!totalArrears(s)) for (const e of s.employees) if (e.enduredArrears) {
     e.attributes.loyalty = clamp(e.attributes.loyalty + 4)
     e.morale = clamp(e.morale + 10)
+    recordMilestone(e, s.gameDay, 'survived_crisis')
     e.enduredArrears = false
   }
   syncCrisis(s)

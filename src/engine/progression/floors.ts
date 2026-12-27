@@ -1,3 +1,4 @@
+import { syncDefaultPlacedItems } from '../office/placement'
 import { floors, decor, type Floor, type DecorId } from '../../data/office'
 import { check, post } from '../economy/ledger'
 import type { GameState } from '../types'
@@ -33,6 +34,7 @@ export function purchaseDecor(s: GameState, decorId: DecorId, floor: Floor) {
   check(Object.hasOwn(decor, decorId) && s.office.unlockedFloors.includes(floor), '家具或樓層無效')
   buy(s, 'decor', `decor_${decorId}_f${floor}`, decor[decorId].cost)
   s.office.decor.push({ decorId, floor })
+  syncDefaultPlacedItems(s)
 }
 
 export function freeSeat(s: GameState, floor?: number) {

@@ -160,10 +160,10 @@ test('English challenge, four tour steps, office panels, replay and continue', a
 
 test('Traditional Chinese entry, live English events and historical reviews', async ({ page }) => {
   await page.goto('./?lang=zh-TW')
-  await expect(page.getByLabel('公司名稱')).toHaveValue('風險帝國')
+  await expect(page.getByLabel('公司名稱')).toHaveValue('風險事務所')
   await check(page)
   await page.locator('.welcome .language').click()
-  await expect(page.getByLabel('Company name')).toHaveValue('Risk Empire')
+  await expect(page.getByLabel('Company name')).toHaveValue('RISK HOUSE')
   await page.locator('.welcome .language').click()
   await page.locator('.launch').click()
   await expect(page.locator('.guide h3')).toHaveText('四大部門與 2.5D 辦公室')

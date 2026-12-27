@@ -9,6 +9,7 @@ export interface Lease {
 }
 export interface Slot {
   v5Backup?: unknown
+  v6Backup?: unknown
   current?: SavePayload
   backups: SavePayload[]
   lease?: Lease
@@ -77,6 +78,7 @@ export function openDatabase(factory?: IDBFactory): Database {
       const history = backups.getAll(IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER]))
       const legacy = tx.objectStore('legacyBackups')
       const raw = legacy.get(id)
+      const v6 = legacy.get([id, 6])
       const lease = leases.get(id)
       let result: T
       let failure: unknown
@@ -84,9 +86,10 @@ export function openDatabase(factory?: IDBFactory): Database {
       tx.onabort = () => reject(failure ?? tx.error ?? new DOMException('Save aborted', 'AbortError'))
       lease.onsuccess = () => {
         try {
-          const slot: Slot = { v5Backup: raw.result, current: current.result, backups: history.result, lease: lease.result }
+          const slot: Slot = { v5Backup: raw.result, v6Backup: v6.result, current: current.result, backups: history.result, lease: lease.result }
           result = change(slot)
           if (slot.v5Backup !== raw.result) legacy.put(slot.v5Backup, id)
+          if (slot.v6Backup !== v6.result) legacy.put(slot.v6Backup, [id, 6])
           if (slot.current !== current.result && slot.current) saves.put(slot.current)
           if (slot.backups !== history.result) {
             for (const old of history.result)

@@ -1,4 +1,6 @@
-# RISK EMPIRE｜風險帝國
+# RISK HOUSE｜風險事務所
+
+> 品牌更名：遊戲官方顯示名稱已由「RISK EMPIRE｜風險帝國」更名為 **RISK HOUSE｜風險事務所**（英文：RISK HOUSE）。GitHub Repo 名稱、網址路徑 `/risk-empire/`、IndexedDB 資料庫名稱與 localStorage 鍵值維持不變，既有存檔與書籤完全保留。
 
 商業產險保險經紀人經營養成模擬遊戲（60% 經營養成＋40% 商業產險專業）。
 

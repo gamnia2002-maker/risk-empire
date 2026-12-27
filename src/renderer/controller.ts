@@ -1,7 +1,8 @@
 import { deriveEmployeeMood } from '../engine/employees/mood'
 import type { Floor } from '../data/office'
 import { balance } from '../data/balance'
-import { dialogues } from '../data/dialogues'
+import { getEmployeeAppearance, type EmployeeAppearance } from '../data/appearance'
+import { INTERACTION_LINES, type InteractionLine } from '../data/interactions'
 import type { Department, GameState, Workstation } from '../engine/types'
 import { breakSpots, createOfficeGrid, meetingSpots } from './officeGrid'
 import { project, distance, type Point } from './isometric'
@@ -31,21 +32,36 @@ export interface Actor extends Point {
   pose: Pose
   activity: Pose
   rest: boolean
-  bubble: string
+  appearance: EmployeeAppearance
 }
 
 export class OfficeController {
+  private inventory = ''
   grid = createOfficeGrid(false)
   actors: Actor[] = []
   away: (Point & { id: string })[] = []
+  conversations: { speaker: string; listener: string; line: InteractionLine; until: number }[] = []
+  private day = -1
+  private counts = new Map<string, number>()
+  private cooldown = new Map<string, number>()
   time = 0
   reduced = false
   paused = false
 
   syncState(state: Readonly<GameState>, floor: Floor = 1) {
+    if (this.day !== state.gameDay) {
+      this.day = state.gameDay
+      this.counts.clear()
+    }
     const ids = state.office.floors.find((f) => f.id === floor)?.seatIds ?? []
     const rebuild = this.grid.floor !== floor || this.grid.seats.length !== ids.length
-    if (rebuild) this.grid = createOfficeGrid(ids.length > 8, floor, ids)
+    const items = state.office.placedItems.filter((i) => i.floor === floor)
+    const inventory = JSON.stringify(items)
+    if (rebuild || inventory !== this.inventory) {
+      this.inventory = inventory
+      this.grid = createOfficeGrid(ids.length > 8, floor, ids, items)
+      for (const a of this.actors) a.route = a.route.slice(0, 1)
+    }
     this.reduced = state.settings.reducedMotion
     this.paused = !state.speed
     const previous = new Map(this.actors.map((a) => [a.id, a]))
@@ -74,12 +90,12 @@ export class OfficeController {
         ...home,
         route: [],
         pose: 'idle',
-        bubble: '',
         direction: 'left',
         candidate: 'left',
         turning: 0,
         ...(!rebuild && old?.seatId === e.seatId ? old : {}),
         id: e.id,
+        appearance: getEmployeeAppearance(e.id, state.initialSeed),
         mood: deriveEmployeeMood(e, state),
         seatId: e.seatId,
         home,
@@ -105,16 +121,24 @@ export class OfficeController {
       const phase = (this.time + 31 + a.style * 13) % 64
       const breakTime = a.rest || (a.activity === 'idle' && phase >= 36 && phase < 48)
       const pose = huddle.includes(a) ? 'meeting' : breakTime ? 'coffee' : a.activity
-      const goal =
+      const destination =
         (pose === 'coffee' ? breakSpots[breaks++] : pose === 'meeting' ? meetingSpots[meetings++] : a.home) ??
         a.home
+      const goal = this.grid.walkable(destination) ? destination : a.home
       if (this.reduced) {
         Object.assign(a, goal)
         a.route = []
       } else if (distance(a.route.at(-1) ?? a, goal)) {
         // 先走完當前路段，再依新任務重新規劃。
         const next = a.route[0]
-        a.route = findPath(this.grid, next ?? a, goal).slice(next ? 0 : 1)
+        // A paused edit can put a new obstacle under a walker. Let them leave it once.
+        const origin = next ?? a
+        const grid = this.grid.walkable(origin)
+          ? this.grid
+          : {
+              walkable: (p: Point) => !distance(p, origin) || this.grid.walkable(p),
+            }
+        a.route = findPath(grid, origin, goal).slice(next ? 0 : 1)
       }
       const before = { x: a.x, y: a.y }
       let remaining = dt * 2.6
@@ -148,7 +172,36 @@ export class OfficeController {
         a.turning += dt
         if (a.turning >= 0.14) a.direction = next
       }
-      a.bubble = a.pose === 'walking' ? '' : dialogues[a.pose === 'work' ? a.department : a.pose]
+    }
+    this.conversations = this.conversations.filter(
+      (b) =>
+        b.until > this.time &&
+        this.actors.some((a) => a.id === b.speaker) &&
+        this.actors.some((a) => a.id === b.listener),
+    )
+    if (dt && this.conversations.length < 2) this.interact()
+  }
+
+  // Cosmetic encounters never reserve a tile or consume the simulation RNG.
+  private interact() {
+    const available = (a: Actor) =>
+      (this.counts.get(a.id) ?? 0) < 2 && (this.cooldown.get(a.id) ?? 0) <= this.time
+    for (const a of this.actors) {
+      if (a.pose !== 'walking' || !available(a)) continue
+      const b = this.actors.find((other) => other !== a && available(other) && distance(a, other) <= 1.6)
+      if (!b) continue
+      for (const { id } of [a, b]) {
+        this.counts.set(id, (this.counts.get(id) ?? 0) + 1)
+        this.cooldown.set(id, this.time + 8)
+      }
+      const line = INTERACTION_LINES[Math.floor(Math.random() * INTERACTION_LINES.length)]!
+      this.conversations.push({
+        speaker: a.id,
+        listener: b.id,
+        line,
+        until: this.time + 2 + Math.random() * 2,
+      })
+      break
     }
   }
 }

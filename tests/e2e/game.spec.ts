@@ -186,7 +186,9 @@ test('切換光影、移動鏡頭與檢視六種設備', async ({ page, isMobile
   }
   for (const type of Object.keys(equipmentSlots) as (keyof typeof equipmentSlots)[]) {
     if (isMobile || type === 'ergonomic') await reset.click()
-    const point = project(equipmentSlots[type])
+    // The BFS placement defaults move workstation upgrades off reserved desk tiles.
+    const point = project(type === 'ergonomic' ? { x: 0, y: 0 } :
+      type === 'dualMonitor' ? { x: 1, y: 0 } : equipmentSlots[type])
     const pan = isMobile && Math.abs(point.x) > 360 ? -Math.sign(point.x) * 110 : 0
     if (pan) await drag(pan)
     const x = cx + point.x * scale + pan

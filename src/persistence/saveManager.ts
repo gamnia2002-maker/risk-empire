@@ -13,13 +13,18 @@ function snapshot({ schemaVersion, gameVersion, saveId, revision, ...state }: Sa
   return state
 }
 
+function preserveLegacy(slot: Slot, raw: { schemaVersion: number }) {
+  if (raw.schemaVersion === 6) slot.v6Backup ??= raw
+  else slot.v5Backup ??= raw
+}
+
 function upgradeCurrent(slot: Slot, id: string) {
   const raw = slot.current
   if (!raw || raw.schemaVersion === SCHEMA_VERSION) return
   try {
     const migrated = validateSave(raw)
     check(migrated.saveId === id, 'Wrong save ID')
-    slot.v5Backup = raw
+    preserveLegacy(slot, raw)
     slot.current = migrated
   } catch (cause) {
     throw new Error('Save migration failed. Original save preserved.', { cause })
@@ -129,7 +134,7 @@ export function createSaveManager(saveId: string, db: Database = openDatabase(),
     })
   }
 
-  async function write(state: GameState, legacy?: unknown) {
+  async function write(state: GameState, legacy?: { schemaVersion: number }) {
     const data = validateSave({ ...structuredClone(state), schemaVersion: SCHEMA_VERSION,
       gameVersion: '1.2A', saveId, revision: 0 })
     return serialize(async () => {
@@ -139,7 +144,7 @@ export function createSaveManager(saveId: string, db: Database = openDatabase(),
         const revision = expected + 1
         check(Number.isSafeInteger(revision), 'Revision overflow')
         slot.backups = latest(slot, saveId, true).slice(0,3)
-        if (legacy !== undefined) slot.v5Backup ??= legacy
+        if (legacy !== undefined) preserveLegacy(slot, legacy)
         slot.current = { ...data, revision }
         return slot.current
       })

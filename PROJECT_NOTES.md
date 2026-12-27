@@ -1,11 +1,11 @@
-# PROJECT_NOTES.md：RISK EMPIRE｜風險帝國
+# PROJECT_NOTES.md：RISK HOUSE｜風險事務所
 
 最後更新：2026-12-27（UTC+8）
 當前分支：`main`
 狀態：v0.1 MVP（PR #1）已核准合併至 `main` 並部署至 GitHub Pages（`https://gamnia2002-maker.github.io/risk-empire/`）
 
 ## 1. 專案定位與不可違背鐵律
-・遊戲名稱：《RISK EMPIRE｜風險帝國》
+・遊戲名稱：《RISK HOUSE｜風險事務所》（英文：RISK HOUSE；2026-12-27 由蓋瑞定案，原名《RISK EMPIRE｜風險帝國》。GitHub Repo `gamnia2002-maker/risk-empire`、網址路徑 `/risk-empire/`、IndexedDB 資料庫名稱 `risk-empire` 與 localStorage 鍵值維持不變，確保既有存檔與書籤完全保留）
 ・定位：60% 經營養成＋40% 商業產險保經專業，單人即時模擬（可暫停／1x／3x），Local-First（無後端、無登入、無付費 API）。
 ・視覺風格：精品商務微縮風（深海軍藍 `#0F1E33`、暖灰、象牙白、胡桃木、霧面玻璃隔間、香檳金點綴），2.5D 等角俯視辦公室＋樓層切換架構（v0.1 開放 1F，預留 2F+ 擴建資料模型）。
 ・技術棧：React＋TypeScript＋PixiJS＋Zustand＋Vite＋IndexedDB＋Vitest＋Playwright。
@@ -219,3 +219,33 @@
   ・**完整繁英雙語與品質驗證**：`npm run typecheck` 0 錯誤；Vitest **230/230 全過**（26 檔，含 300 場 36 個月模擬與 v1.1 基準誤差 5% 內）；Vite 建置總 JS gzip **330.92 kB**（低於 700 kB 門檻）；Playwright E2E **48/48 全過**（桌機 1440×900 繁英＋iPhone 390×844／375×667；0 console／page error、0 水平溢位、手機觸控 ≥ 44px、EN 0 CJK 外洩、繁中 0 簡體字 0 破折號）。
   ・**驗收截圖（6 張 PNG，未錄影片）**：`artifacts/v1.2a/` 下 `desktop-1440-dept-staff.png`、`desktop-1440-survival.png`、`desktop-1440-main.png`、`desktop-1440-en.png`、`iphone-390-staff.png`、`iphone-375-main.png` 全數目視確認通過。
   ・**v1.2A Codex（`gpt-6.3-astra medium`）實耗額度**：Step A `214,428`＋Step B `110,532`（`61,338 + 49,194`）＋Step C `0` ＝ **`324,960` non-cached tokens**（低於 350,000 硬停損 25,040 tokens，累計 `1,819,870`）；Claude Code **0%**。
+
+## v1.2A 正式上線紀錄
+・PR #6 已於 2026-12-27 合併至 `main`（commit `1cc6666`），GitHub Actions run `52076706644` 部署至 GitHub Pages 正式站（`https://gamnia2002-maker.github.io/risk-empire/`）驗證正常。
+
+## v1.2B（PR #7：視覺生命力、角色互動與自由擺放，待核准合併）
+・**開發分支與狀態**：`feat/v1.2b-visuals-interactions-placement`（從 `main` `1cc6666` 切出），已完成 Step A、Step B 與 Step C 全數開發、測試與截圖驗收，PR #7 為 **Ready for Review**（`OPEN`，未合併至 `main`，待 Gary 核准合併）。
+・**核心功能交付**：
+  ・**人物腳下部門膠囊標籤**：於每位同仁腳下呈現低飽和度圓角膠囊標籤（`CE`／`RI`／`Claim`／`Ops`，另備 CEO 金色樣式）；固定貼地繪製不隨走路上下晃動，桌機與 iPhone 常駐顯示。
+  ・**程序化角色外觀大幅擴充（零 AI 生圖）**：`src/data/appearance.ts` 依 `employeeId + initialSeed` 確定性生成 **16 髮型 × 8 髮色 × 8 膚色 × 8 服裝 × 16 配色 × 6 眼鏡 × 8 配件**，與職等及能力完全解耦；`src/renderer/characters.ts` 以四方向真繪製（`front`／`back`／`left`／`right`，零 `scale.x = -1` 鏡像偷懶）保持外觀一致。
+  ・**移除固定部門地標＋部門聚焦控制面板**：移除 2.5D 地板固定部門標牌，於 HUD 新增「全部／CE／RI／Claim／Ops」聚焦列，點選單一部門時即時將其餘部門員工柔化淡出至 **25% 透明度**（純視覺濾鏡，不影響模擬與尋路）。
+  ・**豐富人物隨機互動（8 類 48+ 雙語台詞）**：`src/data/interactions.ts` 建置 8 大互動類別（業務簽約、理賠討論、再保協商、咖啡吧閒聊、加班互助、跨部門協調、主管指導、新進打氣）共 48 組以上繁英雙語對話（0 外部 API、0 簡體字、0 破折號）；在勤同仁沿真實走道自然相遇時觸發 2–4 秒對話氣泡，同樓層上限 2 顆不洗版、不瞬移、不永久卡住格位。
+  ・**辦公設備與裝飾自由擺放（暫停編輯模式＋BFS 連通性防呆）**：`src/engine/office/placement.ts` 實作 13×13 格位自由擺放、旋轉（0°／90°／180°／270°）、移動與出售設備清理，並以 BFS 從電梯入口 `(6,12)` 驗證入口不阻塞、不壓座、不切斷任何工作區連通性；進入「佈置模式」自動暫停並於退出恢復原倍速，桌面與 iPhone 皆提供防誤觸「選物件 → 點格位 → 確認」流程與即時綠／紅格位預覽（手機按鈕熱區 ≥ 44px）。
+  ・**Schema v7 原子無損遷移（v0–v6 → v7）**：`SAVE_SCHEMA_VERSION = 7`，自動將既有設備與裝飾無損映射至合法 BFS 格位並寫入 `office.placedItems`，寫入 v7 前於 IndexedDB 留存 `v6Backup`，異常存檔絕不清空原檔。
+  ・**加碼體驗全數納入**：iPhone／桌機一鍵「定位員工」（自動切樓層、平滑置中鏡頭並顯示金色聚光環，缺勤員工則友善提示狀態不空轉鏡頭）＋員工詳情卡「職涯紀事」（上限 20 筆，記錄入職、升遷、任命主管、度過危機等里程碑）。
+・**完整自動化驗證與 300 場 36 個月模擬**：
+  ・`npm run typecheck`（含 `tsconfig.engine.json` 純引擎隔離）：通過。
+  ・Vitest：**28 檔案／253 測試全數通過**（230 既有＋23 新增 v1.2B 引擎／互動／遷移測試；300 場 36 個月模擬：保守存活 **97%**／成交 **46.63%**、均衡存活 **90%**／成交 **62.26%**、積極存活 **46%**／成交 **71.04%**；0 不變量違反）。
+  ・Playwright E2E：**56/56 全數通過**（Chromium／WebKit 桌機 1440×900 繁中與 `?lang=en`、iPhone 390×844 與 375×667；0 console／page error、0 水平溢位、觸控熱區 ≥ 44px、EN 0 CJK 外洩）。
+  ・`npm run build`：JS gzip 總量 **341.48 kB**（遠低於 700 kB 上限）；繁體中文原始碼 **0 簡體字、0 破折號**。
+・**驗收截圖（6 張 PNG，`artifacts/v1.2b/`，不錄影片）**：
+  ・`desktop-1440-living-badges.png`、`desktop-1440-dept-focus.png`、`desktop-1440-placement.png`、`desktop-1440-en.png`、`iphone-390-main.png`、`iphone-375-placement.png`（6 張皆已逐一目視確認通過）。
+・**v1.2B Codex（`gpt-6.3-astra medium`）實耗額度**：
+  ・基準 `1,819,870` → Step A `89,733` ＋ Step B `175,856` ＋ Step C `0` ＝ **`265,589` non-cached tokens**（累計 `2,085,459`；單次 Step B 結算超出 240,000 硬停損 25,589 tokens，回傳後立即停止所有 Codex 呼叫）；Claude Code **0%**。
+
+## 品牌更名：RISK HOUSE｜風險事務所（PR #7 分支內，待核准合併）
+・蓋瑞於 2026-12-27（UTC+8）定案，遊戲官方顯示名稱由《RISK EMPIRE｜風險帝國》更名為 **《RISK HOUSE｜風險事務所》**（英文：**RISK HOUSE**）。
+・已更新：`index.html` 分頁標題、`src/i18n/index.ts` 的 `document.title`（繁中 `RISK HOUSE｜風險事務所`、英文 `RISK HOUSE`）、開局頁標題、預設公司名稱（繁中 `風險事務所`、英文 `RISK HOUSE`）、匯出存檔檔名前綴（`風險事務所-`／`RISK HOUSE-`）、引擎預設公司名稱、`src/renderer/index.html` 預覽頁標題、相關 E2E 斷言、`README.md` 與各 `docs/` 標題。
+・舊存檔相容：舊版預設公司名稱 `風險帝國`／`Risk Empire` 僅在顯示層（`company()`）換成新名稱，不改寫存檔內容。
+・刻意不變：GitHub Repo 名稱 `gamnia2002-maker/risk-empire`、`vite.config.ts` 的 `base: '/risk-empire/'`、IndexedDB 資料庫名稱 `risk-empire`、多分頁鎖定鍵 `risk-empire:`、localStorage 鍵值（`lang`、`tourSeen`）、`package.json` 的 `name`，確保既有 iPhone Safari 存檔與書籤完全保留。
+・本次更名僅以直接檔案編輯完成，Codex 與 Claude Code 皆未呼叫（0 tokens、0%）。

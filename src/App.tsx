@@ -1,3 +1,4 @@
+import { OfficeTools } from './ui/LayoutEditor'
 import { OfficePulse } from './ui/OfficePulse'
 import { crisisLabels, saveLabels, saveErrors } from './i18n/zh-TW'
 import { Language, Guide } from './ui/Guide'
@@ -69,7 +70,7 @@ function Welcome() {
       <div className="identity">
         <Language />
         <Crest />
-        <h1 id="title">{tr('風險帝國')}</h1>
+        <h1 id="title">{tr('風險事務所')}</h1>
       </div>
       <div className="eyebrow">{tr('保險經紀公司經營模擬')}</div>
       <div className="divider">
@@ -88,7 +89,7 @@ function Welcome() {
             ev.preventDefault()
             if (resume) start()
             else if (!revision || confirm(tr('成立新公司會取代目前的存檔，確定繼續嗎？')))
-              startNewGame({ companyName: name ?? tr('風險帝國'), ceoName, difficulty })
+              startNewGame({ companyName: name ?? tr('風險事務所'), ceoName, difficulty })
           }}
         >
           {resume ? (
@@ -103,7 +104,7 @@ function Welcome() {
               <label>
                 {tr('公司名稱')}
                 <input
-                  value={name ?? tr('風險帝國')}
+                  value={name ?? tr('風險事務所')}
                   maxLength={24}
                   onChange={(e) => rename(e.target.value.replace(/\u2014/g, ''))}
                 />
@@ -223,7 +224,7 @@ function GameOver() {
 
 function Shell() {
   const { game: s, status, lastSaveErrorKind } = useGame()
-  const { panel, activeFloor } = useUI()
+  const { panel, activeFloor, layoutDraft, propId, selectedEmployeeId, selectedDepartment, tour } = useUI()
   const level = evaluateCompanyLevel(s)
   const pending = s.events.pending
   const net = profitSince(s, cutoff(s))
@@ -235,7 +236,7 @@ function Shell() {
           <strong>{company(s.company.name)}</strong>
         </div>
         <button
-          className="level"
+          className="level" disabled={!!layoutDraft}
           onClick={() => navigate('finance')}
           aria-label={tr('公司等級 Lv.') + level.level + ' ' + tr(level.name)}
         >
@@ -282,7 +283,7 @@ function Shell() {
             <button
               key={speed}
               aria-pressed={speed === s.speed}
-              disabled={s.company.status === 'bankrupt'}
+              disabled={!!layoutDraft || s.company.status === 'bankrupt'}
               onClick={() => dispatch({ type: 'setSpeed', speed })}
             >
               {!speed ? (
@@ -301,7 +302,7 @@ function Shell() {
         </div>
         <Language />
         <button
-          className="bell"
+          className="bell" disabled={!!layoutDraft}
           aria-label={tr('待決事件') + ' ' + pending.length}
           onClick={() =>
             pending[0] ? useUI.setState({ decision: pending[0].eventInstanceId }) : navigate('events')
@@ -311,14 +312,14 @@ function Shell() {
           {!!pending.length && <b>{pending.length}</b>}
         </button>
         {s.company.crisisStage !== 'normal' && (
-          <button className="crisis" onClick={() => navigate('finance')}>
+          <button className="crisis" disabled={!!layoutDraft} onClick={() => navigate('finance')}>
             <strong>{tr(crisisLabels[s.company.crisisStage])}</strong>
             <span>{tr('積欠薪資')} {money(totalArrears(s))}</span>
             <ArrowRight size={16} />
           </button>
         )}
       </header>
-      <nav>
+      <nav inert={!!layoutDraft}>
         {nav().map(([key, label, Icon]) => (
           <button
             key={key}
@@ -337,12 +338,13 @@ function Shell() {
           return (
             <button
               key={floor}
+              disabled={!!layoutDraft && !open}
               aria-pressed={activeFloor === floor}
               aria-label={floor + 'F ' + tr(floors[floor].name) + (open ? '' : ' ' + tr('尚未開放'))}
               onClick={() => {
                 if (!open) return navigate('departments', null, null, true, 'expand')
                 navigate()
-                useUI.setState({ activeFloor: floor })
+                useUI.setState({ activeFloor: floor, layoutDraft: layoutDraft ? {} : null })
               }}
             >
               {floor}F{!open && <LockKeyhole />}
@@ -355,6 +357,7 @@ function Shell() {
         <Armchair />
         {tr('設備與擴建')}
       </button>
+      {tour === null && panel === 'office' && !propId && !selectedEmployeeId && !selectedDepartment && <OfficeTools />}
       <footer>
         <span>
           <MousePointer2 />
@@ -381,7 +384,7 @@ export default function App() {
     return times.find((t) => t === initial) ?? 'auto'
   })
   const {
-    activeFloor,
+    activeFloor, layoutDraft, departmentFocus, locate,
     tour,
     propId,
     welcome,
@@ -411,7 +414,10 @@ export default function App() {
   useEffect(run, [])
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !decision && playing) navigate()
+      if (e.key === 'Escape' && !decision && playing) {
+        if (useUI.getState().layoutDraft) useUI.setState({layoutDraft: null})
+        else navigate()
+      }
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
@@ -419,7 +425,7 @@ export default function App() {
   return (
     <main
       className={
-        (welcome ? 'intro ' : '') +
+        (welcome ? 'intro ' : '') + (layoutDraft ? 'editing ' : '') +
         (playing && game.company.crisisStage !== 'normal' ? 'distress ' : '') +
         (reducedMotion ? 'still ' : '') +
         (panel !== 'office' || selectedEmployeeId || selectedDepartment ? 'open' : '')
@@ -436,12 +442,15 @@ export default function App() {
           }}
           state={game}
           selectedEmployeeId={selectedEmployeeId}
-          selectedDepartment={selectedDepartment}
+          selectedDepartment={departmentFocus ?? selectedDepartment}
+          layoutDraft={layoutDraft}
+          locate={locate}
+          onDraft={layoutDraft => useUI.setState({ layoutDraft })}
           selectEmployee={(id) => navigate('office', id)}
           selectDepartment={(d) => navigate('office', null, d)}
         />
-        {playing && !guiding && !propId && !decision && !toast && panel === "office" && !selectedEmployeeId && !selectedDepartment && <OfficePulse game={game} />}
-        {playing && (
+        {playing && !layoutDraft && !guiding && !propId && !decision && !toast && panel === "office" && !selectedEmployeeId && !selectedDepartment && <OfficePulse game={game} />}
+        {playing && !layoutDraft && (
           <>
             <button
               className="daylight"

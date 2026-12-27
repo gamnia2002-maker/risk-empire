@@ -109,13 +109,13 @@ export const errors: Record<string, string> = {
 
 export const messages = {
   saved: '進度已儲存',
-  filePrefix: '風險帝國-',
+  filePrefix: '風險事務所-',
   exportFailed: '無法匯出存檔，請稍後再試。',
   replaceSave: '匯入後將取代目前進度，確定繼續嗎？',
   imported: '已匯入存檔',
   invalidSave: '存檔格式錯誤或版本不相容，請選擇有效的遊戲存檔。',
   commandFailed: '目前無法執行，請確認條件後再試。',
-  defaultCompany: '風險帝國',
+  defaultCompany: '風險事務所',
   enterName: '請輸入公司名稱',
 } as const
 
@@ -222,3 +222,17 @@ export const equipmentBonuses = {
   meetingRoom: '業務與再保協作效率提高 8%',
   claimRoom: '重大理賠效率提高 15%，品質增加 5 點',
 } as const
+
+export const placementErrors = {
+  ENTRANCE_BLOCKED: '請保留入口與通道。',
+  SEAT_BLOCKED: '這裡是固定座位。',
+  TILE_OCCUPIED: '這一格已有物件。',
+  DISCONNECTS_OFFICE: '這會擋住通往座位的路。',
+  FLOOR_LOCKED: '此樓層尚未開放。',
+  OUT_OF_BOUNDS: '請選擇格線內的位置。',
+  ITEM_NOT_FOUND: '找不到這件物品。',
+}
+export const milestoneNames = {
+  hired: '加入團隊', promoted: '職級晉升', appointed_leader: '接任部門主管',
+  major_claim: '處理重大理賠', survived_crisis: '度過財務危機',
+}

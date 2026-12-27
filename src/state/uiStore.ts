@@ -1,10 +1,14 @@
 import type { Floor } from '../data/office'
 import { create } from 'zustand'
-import type { Department } from '../engine/types'
+import type { Department, Rotation } from '../engine/types'
 
 export type Panel =
   'office' | 'staff' | 'clients' | 'departments' | 'events' | 'executive' | 'finance' | 'settings'
+export type LayoutDraft = { itemId?: string; rotation?: Rotation; tile?: { x: number; y: number } }
 type UI = {
+  departmentFocus: Department | null
+  layoutDraft: LayoutDraft | null
+  locate: { id: string } | null
   activeFloor: Floor
   officeTab: 'equipment' | 'decor' | 'expand'
   panel: Panel
@@ -21,6 +25,9 @@ type UI = {
   toast: (() => string) | null
 }
 export const useUI = create<UI>(() => ({
+  departmentFocus: null,
+  layoutDraft: null,
+  locate: null,
   activeFloor: 1,
   officeTab: 'equipment',
   panel: 'office',

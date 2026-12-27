@@ -1,3 +1,4 @@
+import { placeOfficeItem, moveOfficeItem, rotateOfficeItem } from './office/placement'
 import { englishName } from './employees/names'
 import { clientDefaults } from './clients/nameGenerator'
 import { beginAttendance, finishAttendance } from './employees/attendance'
@@ -46,17 +47,17 @@ export function createInitialState(seed: number, options: GameOptions = {}): Gam
     initialSeed: seed, rngState: seed, gameDay: 0, nextSequence: 1, speed: 1, resumeSpeed: 1,
     achievements: [], annualReviews: [], reviewLedgerStart: 0, zeroBacklogStreakDays: 0, taskForceWins: 0,
     company: { ceoName: options.ceoName?.trim() || 'CEO', crisisStage: 'normal', negativeCashDays: 0,
-      everHadArrears: false, hiringFreeze: false, lastSalaryCutDay: null, name: options.companyName?.trim() || '風險帝國', difficulty,
+      everHadArrears: false, hiringFreeze: false, lastSalaryCutDay: null, name: options.companyName?.trim() || '風險事務所', difficulty,
       cash: difficulty === 'challenge' ? b.challenge.cash : initial.cash, liabilities: 0, reputation: initial.reputation,
       marketRelationship: initial.marketRelationship, culture: initial.culture, operationalRisk: initial.operationalRisk,
       marketMultiplier: b.market.initial, crisisSinceDay: null, status: 'operating' },
     departmentPriorities: { CE: 2, RI: 2, Operation: 2, Claim: 2 },
-    employees: initial.employees.map((e, i) => ({ ...copy(e), traits: [...e.traits], baseSalary: e.salary, ...newHire, hiredDay: 0, seatId: seatIds[i]! })),
+    employees: initial.employees.map((e, i) => ({ ...copy(e), traits: [...e.traits], baseSalary: e.salary, ...newHire, careerMilestones: [{ day: 0, kind: 'hired' }], hiredDay: 0, seatId: seatIds[i]! })),
     candidates: [], clients: [], opportunities: [], policies: [], placements: [], tasks: [],
     events: { pending: [], priorityQueue: [], history: [], cooldownUntil: {} },
     ledger: [], receivables: [], equipment: [],
     annualBonusPolicy: 'market', lastBonusPolicy: null,
-    office: { unlockedFloors: [1], headcountCap: office.seats, decor: [], id: 'HQ', expanded: false, floors: [{ id: 1, status: 'active', seatIds,
+    office: { placedItems: [], unlockedFloors: [1], headcountCap: office.seats, decor: [], id: 'HQ', expanded: false, floors: [{ id: 1, status: 'active', seatIds,
       slotIds: [...seatIds.map((_, i) => `desk-${i + 1}` as const), 'coffee-1', 'coffee-2', 'itSystem', 'meetingRoom', 'claimRoom'],
       departments: ['CE', 'RI', 'Claim', 'Operation'] }] },
     progression: { level: 1, expansionUnlocked: false, specializationAchievement: false, branches: [] },
@@ -99,7 +100,10 @@ function command(s: GameState, cmd: GameCommand) {
     case 'reassignClientOwner': reassignClientOwner(s, cmd.clientId, cmd.employeeId); break
     case 'EXPAND_FLOOR': expandFloor(s, cmd.floor); break
     case 'ASSIGN_EMPLOYEE_FLOOR': assignFloor(s, cmd.employeeId, cmd.floor); break
-    case 'PURCHASE_DECOR': purchaseDecor(s, cmd.decorId, cmd.floor); break
+    case 'placeOfficeItem': placeOfficeItem(s, cmd.item); break
+    case 'moveOfficeItem': moveOfficeItem(s, cmd.itemId, cmd.floor, cmd.x, cmd.y); break
+    case 'rotateOfficeItem': rotateOfficeItem(s, cmd.itemId, cmd.rotation); break
+    case 'buyDecor': case 'PURCHASE_DECOR': purchaseDecor(s, cmd.decorId, cmd.floor); break
     case 'PROMOTE_EMPLOYEE': promote(s, cmd.employeeId); break
     case 'appointHead': case 'ASSIGN_DEPARTMENT_HEAD': appoint(s, cmd.employeeId, cmd.department); break
     case 'SET_ANNUAL_BONUS_POLICY':

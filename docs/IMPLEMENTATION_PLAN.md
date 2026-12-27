@@ -1,4 +1,4 @@
-# RISK EMPIRE｜風險帝國 — Codex 開發與 Claude Code 審查指令
+# RISK HOUSE｜風險事務所：Codex 開發與 Claude Code 審查指令
 
 第三份文件：Codex 開發與 Claude Code 審查指令
 

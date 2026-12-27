@@ -1,18 +1,45 @@
-import { Graphics } from 'pixi.js'
+import { Container, Graphics } from 'pixi.js'
 import type { Actor } from './controller'
-import { shadow } from './officeArt'
+import {
+  HAIRSTYLES,
+  HAIR_COLORS,
+  SKIN_TONES,
+  OUTFITS,
+  COLORWAYS,
+  EYEWEAR,
+  ACCESSORIES,
+} from '../data/appearance'
+import { label, shadow } from './officeArt'
 import { zones } from './officeGrid'
 
 const ink = 0x172539,
   ivory = 0xfff7e8,
   gold = 0xeace85
 
+export function departmentBadge(dept: Actor['department'] | 'CEO') {
+  const pill = new Container()
+  const text = label(dept === 'Operation' ? 'Ops' : dept, 12, dept === 'CEO' ? ink : ivory)
+  const width = Math.max(30, Math.ceil(text.width) + 12)
+  const color = { CE: 0x715738, RI: 0x385770, Claim: 0x784e4d, Operation: 0x355f58, CEO: gold }[dept]
+  pill
+    .addChild(new Graphics())
+    .roundRect(-width / 2, -9, width, 18, 9)
+    .fill(color)
+    .stroke({ color: ivory, width: 1, alpha: 0.85 })
+  pill.addChild(text)
+  return pill
+}
+
 export function drawCharacter(g: Graphics, actor: Actor, frame: number) {
   const { style, pose, direction } = actor
-  const suit = [0x283950, 0x445562, 0x7c4950, 0x335657, 0x534d5d][style % 5]!
-  const cut = (style + Math.floor(style / 4)) % 4
-  const hair = [0x2c2526, 0x51392d, 0x312124, 0x754533][cut]!
-  const skin = [0xf0bc94, 0xd79c74, 0xf4c59e][style % 3]!
+  const look = actor.appearance
+  const suit = COLORWAYS[look.colorway]!
+  const cut = HAIRSTYLES[look.hairstyle]!
+  const hair = HAIR_COLORS[look.hairColor]!
+  const skin = SKIN_TONES[look.skinTone]!
+  const outfit = OUTFITS[look.outfit]!
+  const glasses = EYEWEAR[look.eyewear]!
+  const accessory = ACCESSORIES[look.accessory]!
   const accent = zones.find((z) => z.department === actor.department)!.accent
   const profile = direction === 'left' ? -1 : direction === 'right' ? 1 : 0
   const back = direction === 'back'
@@ -64,7 +91,7 @@ export function drawCharacter(g: Graphics, actor: Actor, frame: number) {
     g.moveTo(shoulder, y - 19)
       .lineTo(shoulder + side * 3, y - 9)
       .lineTo(x, hand)
-      .stroke({ color: suit, width: 7, cap: 'round', join: 'round' })
+      .stroke({ color: outfit === 'vest' ? ivory : suit, width: 7, cap: 'round', join: 'round' })
     g.circle(x, hand, 3.5).fill(skin)
     if (phone)
       g.roundRect(x - 3, hand - 8, 6, 14, 2)
@@ -79,18 +106,41 @@ export function drawCharacter(g: Graphics, actor: Actor, frame: number) {
   }
   sleeve(-1)
   g.roundRect(-10, y - 24, 20, 25, 4).fill(suit)
-  if (back) {
-    g.poly([-9, y - 21, 0, y - 16, 9, y - 21, 6, y - 25, -6, y - 25]).fill(ink)
-    g.moveTo(0, y - 16)
-      .lineTo(0, y)
-      .stroke({ color: ink, width: 1 })
+  const chest = profile * 6
+  const neck = y - 21
+  if (outfit === 'turtleneck') g.roundRect(-9, neck - 6, 18, 9, 3).fill(suit)
+  else if (outfit === 'sweater') {
+    for (const dy of [9, 13]) g.rect(-10, neck + dy, 20, 2).fill(ivory)
+  } else if (outfit === 'polo' || outfit === 'shirt') {
+    g.roundRect(-10, neck, 20, 4, 2).fill(outfit === 'polo' ? ink : ivory)
+    if (!back) for (const dy of [7, 12, 17]) g.circle(chest, neck + dy, 1).fill(ivory)
   } else {
-    const lapel = profile * 6
-    g.poly([lapel - 5, y - 24, lapel + 5, y - 24, lapel, y - 6]).fill(ivory)
-    g.poly([lapel - 2, y - 22, lapel + 2, y - 22, lapel + 2, y - 12, lapel, y - 9, lapel - 2, y - 12]).fill(
-      accent,
-    )
-    if (profile !== 1) g.roundRect(profile ? -6 : 4, y - 17, 5, 3, 1).fill(gold)
+    const trim = outfit === 'blazer' ? gold : outfit === 'cardigan' ? ivory : ink
+    if (!back) g.poly([chest - 5, neck, chest + 5, neck, chest, y - 5]).fill(ivory)
+    g.moveTo(-9, neck)
+      .lineTo(chest, neck + (back ? 5 : 13))
+      .lineTo(9, neck)
+      .stroke({ color: trim, width: 2 })
+    if (outfit === 'cardigan') g.rect(chest - 1, neck + 10, 2, 12).fill(ivory)
+  }
+  const collar = neck + 4
+  if (accessory === 'scarf') {
+    g.roundRect(-11, neck, 22, 6, 3).fill(accent)
+    g.rect(chest - 4, collar, 5, 10).fill(accent)
+  } else if (!back) {
+    if (accessory === 'tie')
+      g.poly([chest, collar - 2, chest + 3, y - 7, chest, y - 4, chest - 3, y - 7]).fill(accent)
+    if (accessory === 'pin') g.circle(chest + (profile > 0 ? -4 : 4), collar + 4, 2).fill(gold)
+    if (accessory === 'bowTie')
+      for (const side of [-1, 1])
+        g.poly([chest, collar, chest + side * 5, collar - 3, chest + side * 5, collar + 3]).fill(accent)
+    if (accessory === 'lanyard') {
+      g.moveTo(-6, neck)
+        .lineTo(chest, y - 9)
+        .lineTo(6, neck)
+        .stroke({ color: gold, width: 1.5 })
+      g.roundRect(chest - 3, y - 10, 6, 7, 1).fill(ivory)
+    }
   }
   if (seated && pose !== 'phone' && pose !== 'idle') {
     const edge = profile * 21
@@ -109,38 +159,91 @@ export function drawCharacter(g: Graphics, actor: Actor, frame: number) {
       y - 2,
     ]).fill(0x82919a)
   }
-  g.roundRect(-12, h - 10, 24, 23, 9).fill(skin)
-  if (back) {
-    g.roundRect(-13, h - 15, 26, cut === 2 ? 32 : 25, 10).fill(hair)
-    g.moveTo(-8, h - 8)
-      .quadraticCurveTo(0, h - 14, 9, h - 6)
-      .stroke({ color: ivory, alpha: 0.17, width: 2 })
-  } else {
-    const part = direction === 'right' ? -5 : direction === 'left' ? 2 : 5
-    g.moveTo(-13, h)
-      .quadraticCurveTo(-15, h - 16, 0, h - 15)
-      .quadraticCurveTo(15, h - 15, 13, h)
-      .lineTo(part, h - 7)
-      .quadraticCurveTo(part - 3, h, -13, h)
-      .fill(hair)
-    if (profile) {
-      g.roundRect(profile < 0 ? 1 : -13, h - 9, 12, cut === 2 ? 25 : 16, 5).fill(hair)
-      g.circle(-profile * 3, h + 4, 3)
-        .fill(skin)
-        .circle(profile * 11, h + 5, 2)
-        .fill(skin)
+  const long = cut === 'long' || cut === 'waves' || cut === 'bob'
+  const length = cut === 'long' ? 37 : cut === 'waves' ? 32 : 26
+  if (long) g.roundRect(-14, h - 11, 28, length, 8).fill(hair)
+  const rear = -profile * 11
+  if (cut === 'ponytail') g.ellipse(rear || 9, h + 5, 7, 16).fill(hair)
+  g.roundRect(-12, h - 11, 24, 24, 9).fill(skin)
+  if (cut !== 'bald') {
+    const short = cut === 'buzz' || cut === 'undercut'
+    const top = cut === 'buzz' ? -12 : -15
+    const fringe = cut === 'fringe' ? 1 : short ? -5 : -2
+    g.roundRect(-13, h + top, 26, back ? (long ? length : short ? 19 : 24) : fringe - top, 7).fill(hair)
+    if (profile) g.roundRect(profile < 0 ? 1 : -13, h - 10, 12, long ? length : short ? 10 : 16, 5).fill(hair)
+    if (cut === 'bun') g.circle(rear * 0.75, h - 15, 7).fill(hair)
+    if (cut === 'quiff') g.ellipse(profile * 6, h - 14, 10, 6).fill(hair)
+    if (cut === 'pixie' || cut === 'sidePart') {
+      const part = profile ? profile * 6 : back ? -5 : 5
+      g.poly([-13, h - 6, part, h - 13, 13, h - 6, part, h - 7, cut === 'pixie' ? -7 : -13, h + 2]).fill(hair)
+      g.moveTo(part, h - 13)
+        .lineTo(part - 6, h - 7)
+        .stroke({ color: ivory, alpha: 0.32, width: 1.5 })
     }
+    if (cut === 'curls' || cut === 'waves' || cut === 'twists') {
+      for (let i = -2; i <= 2; i++) g.circle(i * 5, h - 13 + i * i, cut === 'curls' ? 5 : 3.5).fill(hair)
+      if (cut === 'waves') for (const side of [-1, 1]) g.ellipse(side * 12, h + 7, 4, 10).fill(hair)
+    }
+    if (cut === 'braids' || cut === 'twists') {
+      for (const x of profile ? [rear] : [-11, 11])
+        for (let i = 0; i < (cut === 'braids' ? 7 : 4); i++)
+          g.circle(x + (i % 2), h - 3 + i * 4, 3.5).fill(hair)
+    }
+    if (cut === 'undercut') g.ellipse(0, h - 13, 12, 5).fill(hair)
+    if (cut === 'sidePart')
+      g.moveTo(profile * 6 + 2, h - 11)
+        .quadraticCurveTo(-3, h - 3, -12, h - 3)
+        .stroke({ color: ivory, alpha: 0.24, width: 1.6 })
+    if (cut === 'pixie')
+      for (const x of [-8, -2, 4]) g.poly([x - 4, h - 8, x + 5, h - 17, x + 3, h - 5]).fill(hair)
+    if (cut === 'crop' || cut === 'bob' || cut === 'long')
+      g.moveTo(-9, h - 9)
+        .quadraticCurveTo(-4, h - 14, 3, h - 12)
+        .stroke({ color: ivory, alpha: 0.19, width: 2 })
+    if (cut === 'fringe') for (let x = -9; x <= 9; x += 6) g.roundRect(x - 3, h - 7, 6, 8, 2).fill(hair)
+  }
+  for (const x of profile ? [-profile * 4] : [-11, 11]) {
+    g.circle(x, h + 4, 2.8).fill(skin)
+    if (accessory === 'earrings') g.circle(x, h + 7, 1.9).fill(gold)
+    if (accessory === 'headset')
+      g.circle(x, h + 3, 4)
+        .fill(ink)
+        .circle(x, h + 3, 2)
+        .fill(gold)
+  }
+  if (accessory === 'headset')
+    g.moveTo(-13, h)
+      .arc(0, h, 13, Math.PI, 2 * Math.PI)
+      .stroke({ color: ink, width: 2 })
+  if (!back) {
+    if (profile) g.circle(profile * 11, h + 5, 2).fill(skin)
+    const rim = { color: glasses === 'rimless' ? 0xb9c5ce : ink, width: 1.2 }
+    if (glasses !== 'none')
+      g.moveTo(profile ? -profile * 4 : -2, h + 3)
+        .lineTo(profile ? profile * 5 : 2, h + 3)
+        .stroke(rim)
     for (const x of profile ? [profile * 7] : [-5, 5]) {
       g.ellipse(x, h + 3, 1.4, 1.8).fill(ink)
-      if (style % 3 === 1) g.roundRect(x - 4, h, 8, 6, 2).stroke({ color: ink, width: 1 })
+      if (glasses === 'round') g.circle(x, h + 3, 4).stroke(rim)
+      if (glasses === 'oval') g.ellipse(x, h + 3, 4.5, 2.7).stroke(rim)
+      if (glasses === 'square' || glasses === 'rimless') g.roundRect(x - 4, h, 8, 6, 1).stroke(rim)
+      if (glasses === 'catEye')
+        g.poly([
+          x - Math.sign(x) * 4,
+          h,
+          x + Math.sign(x) * 5,
+          h - 2,
+          x + Math.sign(x) * 3,
+          h + 6,
+          x - Math.sign(x) * 3,
+          h + 6,
+        ]).stroke(rim)
     }
     const lip = profile * 7
     g.moveTo(lip - 2, h + 8)
       .quadraticCurveTo(lip, h + 10, lip + 2, h + 8)
       .stroke({ color: 0x955e50, width: 1 })
   }
-  if (cut === 3) g.circle(profile === 1 ? -10 : 9, h - 11, 7).fill(hair)
-  if (cut === 0) g.ellipse(-5, h - 12, 9, 5).fill(hair)
   sleeve(1)
 }
 

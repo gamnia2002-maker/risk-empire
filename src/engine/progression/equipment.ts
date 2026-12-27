@@ -1,3 +1,4 @@
+import { syncDefaultPlacedItems } from '../office/placement'
 import { balance as b } from '../../data/balance'
 import { check, purchase } from '../economy/ledger'
 import type { GameState, Installation } from '../types'
@@ -17,6 +18,7 @@ export function buyEquipment(s: GameState, floorId: number, i: Installation, id:
   else check(i.type === 'coffeeBar' ? i.slotId.startsWith('coffee-') : i.type === i.slotId, 'Invalid installation')
   purchase(s, id, 'equipment', b.equipment[i.type].cost)
   s.equipment.push({ ...i, id, floorId, purchasedDay: s.gameDay })
+  syncDefaultPlacedItems(s)
 }
 
 export function assignWorkstation(s: GameState, id: string, employeeId: string) {

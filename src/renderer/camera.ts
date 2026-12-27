@@ -25,15 +25,18 @@ export function camera(
   const w = size * 96 + 48,
     h = size * 48 + 160
   world.pivot.set(0, (size - 1) * 24 - 40)
-  function apply() {
+  let animation = 0
+  let editing = false
+  function apply(centered = false) {
     const scale = fit * zoom
-    x = clamp(x, Math.max(0, (w * scale - width) / 2))
-    y = clamp(y, Math.max(0, (h * scale - height) / 2))
+    if (!centered) x = clamp(x, Math.max(0, (w * scale - width) / 2))
+    if (!centered) y = clamp(y, Math.max(0, (h * scale - height) / 2))
     world.scale.set(scale)
     world.position.set(width / 2 + x, height / 2 + y)
     redraw()
   }
   function move(from: Point, to: Point, factor: number) {
+    cancelAnimationFrame(animation)
     const next = Math.min(6, Math.max(1, zoom * factor))
     x = to.x - width / 2 - ((from.x - width / 2 - x) * next) / zoom
     y = to.y - height / 2 - ((from.y - height / 2 - y) * next) / zoom
@@ -99,12 +102,32 @@ export function camera(
   }
   const portrait = (w: number, h: number) => h > w * 1.15
   function recenter() {
-    zoom = portrait(width, height) ? 1.65 : 1
+    cancelAnimationFrame(animation)
+    zoom = !editing && portrait(width, height) ? 1.65 : 1
     x = y = 0
     apply()
   }
   return {
     recenter,
+    edit(value: boolean) {
+      editing = value
+      recenter()
+    },
+    locate(point: Point, reduced: boolean) {
+      cancelAnimationFrame(animation)
+      const start = performance.now()
+      const from = { x, y, zoom }
+      const target = Math.min(6, Math.max(zoom, 1.4 / fit))
+      function frame(now: number) {
+        const t = reduced ? 1 : 1 - Math.max(0, 1 - (now - start) / 480) ** 3
+        zoom = from.zoom + (target - from.zoom) * t
+        x = from.x * (1 - t) - point.x * fit * target * t
+        y = from.y * (1 - t) - (point.y - world.pivot.y - 30) * fit * target * t
+        apply(true)
+        if (t < 1) animation = requestAnimationFrame(frame)
+      }
+      animation = requestAnimationFrame(frame)
+    },
     resize(a: number, b: number) {
       const reset = width === 1 || portrait(width, height) !== portrait(a, b)
       width = a
@@ -113,6 +136,9 @@ export function camera(
       if (reset) recenter()
       else apply()
     },
-    destroy: () => events.abort(),
+    destroy() {
+      cancelAnimationFrame(animation)
+      events.abort()
+    },
   }
 }

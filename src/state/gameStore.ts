@@ -162,13 +162,14 @@ export function finishTour() {
 // Dialog pauses are transient. Major events own their pause in the engine.
 let modalSpeed: GameState['speed'] = 0
 let mutation = 0
-useUI.subscribe(({ decision }, prior) => {
-  if (decision === prior.decision) return
+useUI.subscribe(({ decision, layoutDraft }, prior) => {
+  const paused = !!(decision || layoutDraft)
+  if (paused === !!(prior.decision || prior.layoutDraft)) return
   const { game } = get()
-  if (decision && !prior.decision && game.speed) {
+  if (paused && game.speed) {
     modalSpeed = game.speed
     set({ game: { ...game, speed: 0 } })
-  } else if (!decision && modalSpeed) {
+  } else if (!paused && modalSpeed) {
     set({ game: { ...game, speed: modalSpeed } })
     modalSpeed = 0
   }
@@ -181,7 +182,7 @@ useLocale.subscribe(({ locale }) => {
   if (!useUI.getState().welcome) void save()
 })
 function enter() {
-  useUI.setState({ tour: null })
+  useUI.setState({ tour: null, departmentFocus: null, locate: null, layoutDraft: null })
   navigate()
   useUI.setState({ welcome: false, activeFloor: 1, reducedMotion: get().game.settings.reducedMotion })
   showDecision(get().game)
